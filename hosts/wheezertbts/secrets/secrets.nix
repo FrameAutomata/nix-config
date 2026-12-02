@@ -22,4 +22,8 @@ in
   # EnvironmentFile with AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY for the B2
   # application key (restic talks to B2 over its S3-compatible API)
   "b2-env.age".publicKeys = all;
+  # oauth2-proxy EnvironmentFile for the job boards' GitHub sign-in
+  # (modules/homelab/services/millhand.nix): OAUTH2_PROXY_CLIENT_ID,
+  # OAUTH2_PROXY_CLIENT_SECRET, OAUTH2_PROXY_COOKIE_SECRET
+  "millhand-oauth2.age".publicKeys = all;
 }

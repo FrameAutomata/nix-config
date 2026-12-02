@@ -98,6 +98,7 @@ let
       ${lib.optionalString services.samba.enable "Network drive:    user $handle / $samba_pw"}
       ${lib.optionalString services.filebrowser.enable "FileBrowser:      user $handle / $fb_pw"}
       ${lib.optionalString services.headscale.enable "Tailnet key:      $hs_key"}
+      ${lib.optionalString services.millhand.enable "Job board:        https://jobs.${homelab.baseDomain} (sign in with GitHub)"}
       ${lib.optionalString services.vaultwarden.enable ''
         Save everything in Vaultwarden (step 1 on the welcome page),
         then destroy this sheet.''}

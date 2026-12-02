@@ -88,6 +88,70 @@ filesystem snapshots cover everything and retain deleted files for the
 retention window. Anyone wanting admin-proof privacy should layer
 client-side encryption (e.g. Cryptomator) over their private share.
 
+## Millhand job boards (`wheezertbts`)
+
+`homelab.services.millhand` serves every household member's
+[Millhand](https://github.com/FrameAutomata/Millhand) board at one address,
+`https://jobs.<baseDomain>` (tailnet/LAN only). People sign in with GitHub and
+land on their own board — read the evaluations, move cards, Push and Refresh —
+with nothing installed. Each person's daily search runs in GitHub Actions on
+their own private copy; this box only hosts the board, refreshes every board
+hourly and fast-forwards every checkout nightly (`millhand-refresh`,
+`millhand-update`; both push to ntfy when something needs a human).
+
+**Who has a board is runtime state, never this repo.** Boards are attached with
+`millhand-attach` and live in `/var/lib/millhand-boards` (tokens, root-only)
+and `/var/lib/private/millhand/<handle>` (checkouts). Nothing here names a
+person, a GitHub login or a copy, and adding someone needs no rebuild. Any
+GitHub account can sign in; one that is not linked to a board gets a page
+saying so and nothing else.
+
+### One-time setup
+
+1. On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App.
+   Homepage `https://jobs.<baseDomain>`, callback
+   `https://jobs.<baseDomain>/oauth2/callback`. Copy the client ID and
+   generate a client secret. GitHub never calls this box (the browser follows
+   the redirect), so a tailnet-only host works; oauth2-proxy only needs
+   outbound HTTPS to github.com.
+2. The secret, three lines:
+   ```sh
+   cd hosts/wheezertbts/secrets
+   agenix -e millhand-oauth2.age
+   # OAUTH2_PROXY_CLIENT_ID=<client ID>
+   # OAUTH2_PROXY_CLIENT_SECRET=<client secret>
+   # OAUTH2_PROXY_COOKIE_SECRET=<openssl rand -base64 32 | tr -- '+/' '-_'>
+   ```
+3. Commit, then `sudo nixos-rebuild test --flake .#wheezertbts` and `switch`.
+
+### Adding a person (no rebuild)
+
+1. New to the house? Add their handle to `homelab.household.members`, rebuild
+   and run `sudo homelab-onboard <handle>`; the credential sheet and the
+   welcome page point them at the board.
+2. They need their own free GitHub account, with their own private Millhand
+   copy in it, set up from a workstation (the Setup wizard, with `gh` signed in
+   as them). Their daily then spends their account's Actions minutes, not
+   yours — one account's 2,000 a month does not stretch to a household.
+3. On that copy, a fine-grained token limited to the one repository: *Actions*
+   read and write, *Contents* read. Note its expiry: a lapsed token makes the
+   hourly refresh page.
+4. `sudo millhand-attach <handle> <github-login> <owner/repo>`. The token is
+   read from a hidden prompt (or stdin), never argv. It checks the token can
+   read the copy, clones it, starts the board, and links the login once the
+   board answers. They sign in at `https://jobs.<baseDomain>`.
+
+A copy that still lives in someone else's account attaches the same way: the
+login is linked explicitly, never inferred from the repo's owner.
+
+`millhand-list` shows every board; `millhand-token <handle>` rotates a token;
+`millhand-detach <handle>` unlinks the login and forgets the token, keeping the
+checkout so that attaching the same copy again picks up where it left off.
+
+Reset, pipeline runs, the Setup wizard and the template update are refused
+through the proxy by design (the boards trust no proxied peer); run those from
+a checkout on a workstation.
+
 ## Living-room TV (`wheezertbts` → HDMI)
 
 The server's GTX 1650 has an HDMI port and the living-room TV is on the other
