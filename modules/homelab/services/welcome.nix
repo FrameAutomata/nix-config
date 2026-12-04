@@ -323,6 +323,21 @@ let
       </div>
     ''}
 
+    ${when services.millhand.enable ''
+      <div class="card">
+        <div class="step">Optional — Job hunting</div>
+        <h2>Job board</h2>
+        <p>If you are looking for work, the house can run a daily search for
+        you and score what it finds against your résumé. You need a free
+        GitHub account: tell the admin your GitHub username, and once they
+        have set up your search, sign in at
+        <a href="${url "jobs"}">jobs.${homelab.baseDomain}</a> with
+        <b>Sign in with GitHub</b>. You only ever see your own board.</p>
+        <p class="muted">Signed in with the wrong account? Use
+        <a href="${url "jobs"}/oauth2/sign_out">sign out</a>.</p>
+      </div>
+    ''}
+
     <div class="card">
       <h2>Privacy, honestly</h2>
       <p class="muted">Your private share is protected from other members at

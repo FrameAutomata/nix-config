@@ -109,6 +109,16 @@ host NOT administered by the person using it, NOT yet installed).
 - All three workstations share the nixpkgs-workstation input; the server has its own
   nixpkgs. Never `nix flake update` bare — it moves everything. Update by name.
 - modules/homelab/ — options + service modules (homelab.services.<name>)
+- modules/homelab/services/millhand.nix — every household member's Millhand
+  job board behind ONE vhost (jobs.<baseDomain>): oauth2-proxy signs people
+  in with GitHub, an nginx map routes the login to that person's board
+  (`millhand-ui@<handle>`, DynamicUser) and REPLACES the Authorization header
+  with the board's internal password. Who has a board is RUNTIME state
+  (`sudo millhand-attach`, like homelab-onboard's accounts): never name a
+  person, login or copy here, and never add per-person Nix config. Never set
+  UI_TRUST_LOOPBACK_PEER (behind nginx every peer is loopback). The map files
+  are included by GLOB so nginx -t passes with none. Runbook: README
+  "Millhand job boards"
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —

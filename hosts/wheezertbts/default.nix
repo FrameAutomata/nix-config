@@ -21,6 +21,7 @@ in
   age.secrets.vaultwarden-admin.file = ./secrets/vaultwarden-admin.age;
   age.secrets.restic-password.file = ./secrets/restic-password.age;
   age.secrets.b2-env.file = ./secrets/b2-env.age;
+  age.secrets.millhand-oauth2.file = ./secrets/millhand-oauth2.age;
 
   homelab = {
     inherit (site)
@@ -91,6 +92,9 @@ in
       scrutiny.enable = true;
       ntfy.enable = true;
       welcome.enable = true;
+      # One sign-in page for every household member's job board; who has a
+      # board is runtime state (`millhand-attach`), never this public file.
+      millhand.enable = true;
     };
     # The admin is a member automatically; members holds only the roommates.
     # Handles are agreed nicknames (this repo is public) and become unix
@@ -101,6 +105,7 @@ in
         "judao"
         "big_poppa"
         "yorc"
+        "wonuhan"
       ];
     };
   };
