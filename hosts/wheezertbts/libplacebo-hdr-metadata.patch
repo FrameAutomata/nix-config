@@ -1,0 +1,20 @@
+--- a/src/vulkan/swapchain.c
++++ b/src/vulkan/swapchain.c
+@@ -323,6 +323,17 @@
+         .max_fall = metadata->max_fall,
+     };
+ 
++    // Drivers forward these to the compositor unchecked, and Wayland
++    // color-management v1 kills the client over a max_cll/max_fall that
++    // contradicts the mastering range. Treat such values as unknown, which
++    // is what mpv's own Wayland path already does with them.
++    if (fix.max_cll && (fix.max_cll <= fix.min_luma || fix.max_cll > fix.max_luma))
++        fix.max_cll = 0;
++    if (fix.max_fall && (fix.max_fall <= fix.min_luma || fix.max_fall > fix.max_luma))
++        fix.max_fall = 0;
++    if (fix.max_cll && fix.max_fall && fix.max_fall > fix.max_cll)
++        fix.max_cll = fix.max_fall = 0;
++
+     // Ignore no-op changes
+     if (pl_hdr_metadata_equal(&fix, &p->hdr_metadata))
+         return;
