@@ -63,7 +63,13 @@ host NOT administered by the person using it, NOT yet installed).
   PATCHED (jellyfin-mpv-shim-reconnect.patch, a backport of upstream 3.x):
   2.9.0 never reconnects after a Jellyfin restart, which the 04:15 restic stop
   window causes every night, so unpatched the TV went deaf to casts daily.
-  Drop the patch once nixpkgs ships 3.x. logind
+  Drop the patch once nixpkgs ships 3.x. Its libmpv links a PATCHED
+  libplacebo too (libplacebo-hdr-metadata.patch, scoped to that libmpv so
+  nothing else rebuilds): releases whose MaxCLL exceeds their mastering peak
+  (Godzilla Minus One) reach sway through NVIDIA's Vulkan WSI unclamped, sway
+  kills the client with a colour-management protocol error, and the cast
+  dies on its first frame. Drop it once libplacebo sanitises swapchain HDR
+  metadata. logind
   KillOnlyUsers=tv is load-bearing too: the seat runs in a logind session
   scope (not tv-seat's cgroup) that logind otherwise abandons, so idle
   mpv-shims outlived every seat stop and kept taking casts. Host-local because
@@ -234,9 +240,11 @@ emulation); and the IPv6 refusal on a real dual-stack network (that Wi-Fi had
 no v6 route, so only the VM has seen a leak prevented). PENDING MANUAL, in
 README "Surfshark": a key pair for each of the other two hosts.
 
-Living-room TV: the cage kiosk IS deployed (2026-09-14, running). The sway
-rewrite in this branch is built and closure-verified, NOT yet deployed.
-Structure and deploy rules are in the Map entry; the runbook, the
+Living-room TV: the sway seat IS deployed (generation 59, 2026-09-18; it
+replaced the cage kiosk deployed 2026-09-14). The libplacebo patch was verified
+on the box: before it (2026-11-17) a 4K 10-bit cast lost its window 68 ms in
+with mpv's "vo/gpu-next/wayland: Error occurred on the display fd"; from
+generation 61 on, 4K and 1080p 10-bit casts played through. Structure and deploy rules are in the Map entry; the runbook, the
 fallback-knob ladder and the trade-offs are README "Living-room TV" and are
 not repeated here. HDR was PROVEN on the box on 2026-09-17 before any of it
 was written: sway 1.12 + wlroots Vulkan on the proprietary NVIDIA 595.71.05

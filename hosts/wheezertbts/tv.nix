@@ -70,9 +70,31 @@ let
   # fix: catch the exception, drop the dead client, and reconnect from the
   # saved credentials on the next tick (every 300 s). Delete it once nixpkgs
   # ships 3.x.
-  mpvShim = pkgs.jellyfin-mpv-shim.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./jellyfin-mpv-shim-reconnect.patch ];
-  });
+  #
+  # Its libmpv also gets a patched libplacebo. Some releases carry a MaxCLL
+  # above their own mastering peak (Godzilla Minus One: 10000 vs 1000 nits).
+  # libplacebo hands that to the NVIDIA Vulkan driver, whose Wayland WSI binds
+  # color-management at v1 and forwards it as-is, and sway answers a v1
+  # max_cll > max L with a fatal protocol error: mpv loses its window on the
+  # first frame and Jellyfin reports the film stopped at ~80 ms. mpv clamps
+  # these on its own Wayland path but never sees this one, and the value lives
+  # in the HEVC SEI, so no mpv.conf option gets ahead of the first present.
+  # Scoped to this libmpv so nothing else rebuilds (ffmpeg does not link
+  # libplacebo). Drop it once libplacebo sanitises swapchain HDR metadata.
+  libmpv = pkgs.mpv-unwrapped.override {
+    libplacebo = pkgs.libplacebo.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./libplacebo-hdr-metadata.patch ];
+    });
+  };
+  mpvShim =
+    (pkgs.jellyfin-mpv-shim.override {
+      python3Packages = pkgs.python3Packages.overrideScope (
+        _: prev: { mpv = prev.mpv.override { mpv = libmpv; }; }
+      );
+    }).overrideAttrs
+      (old: {
+        patches = (old.patches or [ ]) ++ [ ./jellyfin-mpv-shim-reconnect.patch ];
+      });
 
   swaymsg = "${pkgs.sway}/bin/swaymsg";
   # `sleep` lets the TV finish re-syncing to the new mode before mpv maps its
