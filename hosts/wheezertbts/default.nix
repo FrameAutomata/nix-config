@@ -103,8 +103,6 @@ in
       enable = true;
       members = [
         "judao"
-        "big_poppa"
-        "yorc"
         "wonuhan"
       ];
     };
