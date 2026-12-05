@@ -182,6 +182,18 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+nixpkgs bump for Headscale 0.28.0 -> 0.29.8 (branch
+nixpkgs-bump-headscale-0.29, 2026-12-04): both nixpkgs inputs moved to
+nixos-26.05 02c2b5b, for 0.29.8's fix that Tailscale 1.106 clients (the current
+macOS app) need to reach older peers. The three installed host closures built
+on the laptop; NOT deployed. Server first, and copy /var/lib/headscale with
+headscale STOPPED before `nixos-rebuild test` -- test already migrates the DB
+and 0.29 refuses to downgrade, so that copy is the only rollback. Merge to
+main only after the server is switched: main reaches the workstations at
+Monday's upgrade. 26.05 now marks immich-2.7.5 insecure; wheezertbts permits
+it (the version it was already running) until the move to 26.11 / Immich 3.x,
+which is due before 26.05 goes end-of-life.
+
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either
 host. Both host closures eval; the laptop's builds. Checked in

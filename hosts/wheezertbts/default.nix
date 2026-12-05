@@ -16,6 +16,12 @@ in
 
   networking.hostName = "wheezertbts";
 
+  # 26.05 marked Immich 2.x insecure (end of life upstream; 3.x is 26.11-only)
+  # after this box was already running 2.7.5. Permitted so the 2026-12 bump
+  # could land Headscale 0.29.8, which Tailscale 1.106 clients need. Delete
+  # this when the host moves to 26.11 and Immich to 3.x.
+  nixpkgs.config.permittedInsecurePackages = [ "immich-2.7.5" ];
+
   age.secrets.duckdns-token.file = ./secrets/duckdns-token.age;
   age.secrets.surfshark-wg.file = ./secrets/surfshark-wg.age;
   age.secrets.vaultwarden-admin.file = ./secrets/vaultwarden-admin.age;
