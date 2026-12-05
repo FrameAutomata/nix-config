@@ -382,11 +382,15 @@ nix flake update nixpkgs               # server only
 It auto-upgrades weekly from `github:FrameAutomata/nix-config#frame-automata`,
 so deploying is pushing and the running system always matches a commit.
 
-Claude Desktop new releases arrive by that same path: the `update claude-desktop`
-workflow bumps that one input every Sunday, builds the package and evaluates
-every host, then pushes the lock to `main`, ahead of Monday's upgrade on both
-workstations. For a release mid-week, run it from the Actions tab (or
-`gh workflow run update-claude-desktop.yml`), then `git pull` and rebuild. The
+Updates arrive by that same path: every Sunday the `update workstation inputs`
+workflow bumps `claude-desktop`, then `nixpkgs-workstation`, each in its own
+job that gates it (builds what nixpkgs' CI never built, evaluates every host)
+and pushes the lock to `main`, ahead of Monday's upgrade on the workstations.
+The nixpkgs job also refuses to put the workstations on a newer Tailscale
+minor than the server's; when it fails for that, bump `nixpkgs` and switch the
+server, and the next run goes through. The server's `nixpkgs` stays a manual
+bump. For a Claude Desktop release mid-week, run it from the Actions tab (or
+`gh workflow run update-workstations.yml`), then `git pull` and rebuild. The
 app's own updater cannot work here; the Nix store is read-only.
 
 ### First boot — none of this is declarative
