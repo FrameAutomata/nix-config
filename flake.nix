@@ -39,6 +39,18 @@
       inputs.darwin.follows = "";
       inputs.home-manager.follows = "";
     };
+
+    # The household's job boards run Millhand's own `board` package: its
+    # dependency list is Millhand's, held to its requirements files by
+    # Millhand's guard tests, where a hand copy here could only drift.
+    # `follows` so it builds against the server's nixpkgs and shares its store
+    # paths. Server only. The boards' checkouts move nightly and this only when
+    # bumped, so bump it when Millhand's requirements change:
+    # `nix flake update millhand`.
+    millhand = {
+      url = "github:FrameAutomata/Millhand";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -49,6 +61,7 @@
       agenix,
       claude-code,
       claude-desktop,
+      millhand,
       ...
     }:
     let
@@ -162,6 +175,14 @@
             ./hosts/wheezertbts
             agenix.nixosModules.default
             shared
+            # Set here because only this file sees the inputs; the module
+            # stays input-agnostic.
+            (
+              { pkgs, ... }:
+              {
+                homelab.services.millhand.package = millhand.packages.${pkgs.stdenv.hostPlatform.system}.board;
+              }
+            )
           ];
         };
 
