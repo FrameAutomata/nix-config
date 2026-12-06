@@ -144,7 +144,18 @@ host NOT administered by the person using it, NOT yet installed).
   is load-bearing: without it LibreOffice's chown is SIGSYS and every résumé
   render dies. Root never runs checkout code: it edits registry files and
   starts units, and what a checkout prints to root's terminal goes through
-  run_scrubbed. Runbook: README "Millhand job boards"
+  run_scrubbed. A board's Refresh fills in missing reports from its copy's
+  newest export-reports.yml run, which the app NEVER dispatches (a run spends
+  the account's Actions minutes); this side does: millhand-attach once, and
+  millhand-refresh again only when a board's missing_reports has GROWN past
+  the fewest it reported since the last dispatch AND that dispatch is 24 h
+  old (root-only record in /var/lib/millhand-refresh; attach records 0, so a
+  backlog its export never filled is retried once). Keep both halves, or a
+  report missing from the export too re-dispatches daily forever. Every call
+  in millhand-refresh stays time-capped (gh has no timeout of its own, and a
+  oneshot that never ends never pages), and a timed-out dispatch is recorded
+  as made, or a slow GitHub breaks the once-a-day bound.
+  Runbook: README "Millhand job boards"
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —

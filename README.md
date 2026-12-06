@@ -143,6 +143,22 @@ linked to a board gets a page saying so and nothing else.
    read the copy, clones it, starts the board, and links the login once the
    board answers. They sign in at `https://jobs.<baseDomain>`.
 
+Last, attach dispatches the copy's **Export Reports** workflow, a minute or two
+of its account's Actions minutes. A copy that has run for days hands a new
+board every tracker row but only the reports its newest daily made; the board
+fills in the rest from that export at its next Refresh. Millhand itself never
+dispatches one. A board that was down across two dailies misses the earlier
+one's reports, so the hourly refresh dispatches another export when a board
+reports more missing than the fewest it has reported since the last dispatch,
+at most once a day per board. A backlog attach's export never filled (its run
+failed, or the board had no Refresh within the artifact's 7 days) counts as
+more missing, so it gets one more export a day after attach; a report the
+export does not hold either stays missing without dispatching more. A dispatch
+that fails, attach's or the refresh's, is one line in the output or the
+journal and never a page, and the attach still succeeds; one GitHub does not
+answer within a minute counts as made, since it may have started. To dispatch
+one by hand: the copy's Actions tab → Export Reports → Run workflow.
+
 A copy that still lives in someone else's account attaches the same way: the
 login is linked explicitly, never inferred from the repo's owner.
 
