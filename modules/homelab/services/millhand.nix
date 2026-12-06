@@ -226,6 +226,52 @@ let
     }
   '';
 
+  # A copy's export-reports.yml packages its whole report history, and a
+  # board's Refresh fills in the reports it lacks from the newest such run.
+  # Millhand never dispatches one, since a run spends the account's Actions
+  # minutes; attach does, and the refresh when a board's missing reports grow.
+  # A board's record is when this box last dispatched one for it, and the
+  # fewest reports the board has reported missing since. Attach records 0, so
+  # a backlog its export never filled (the run failed, or its artifact expired
+  # before the board's first Refresh) is growth once that day has passed.
+  exportState = "/var/lib/millhand-refresh";
+  # The most one board can hold the hourly refresh: its Refresh, then a
+  # dispatch. gh has no timeout of its own.
+  refreshSec = 300;
+  dispatchSec = 60;
+  exportHelpers = ''
+    export_record() { printf '%s/%s' ${exportState} "$1"; }
+    write_export_record() {
+      local tmp
+      install -d -m 0700 ${exportState}
+      tmp=$(mktemp "${exportState}/.record.XXXXXX")
+      printf 'dispatched=%s\nmissing=%s\n' "$2" "$3" >"$tmp"
+      mv "$tmp" "$(export_record "$1")"
+    }
+    # dispatch_export <handle> <repo> <token> <missing>. The token rides the
+    # environment, never argv. What gh said is left in gh_said as one line,
+    # without the characters a terminal acts on. A dispatch GitHub did not
+    # answer in time (124) may still have started, so it is recorded like one
+    # that did: retrying it hourly would break the once-a-day bound.
+    # --foreground because attach runs on a terminal, and without it Ctrl-C
+    # never reaches gh.
+    dispatch_export() {
+      local cfgdir rc=0
+      cfgdir=$(mktemp -d)
+      gh_said=$(GH_TOKEN="$3" GH_CONFIG_DIR="$cfgdir" \
+        timeout --foreground ${toString dispatchSec} \
+        gh workflow run export-reports.yml -R "$2" </dev/null 2>&1) || rc=$?
+      rm -rf "$cfgdir"
+      [ "$rc" -ne 124 ] || gh_said="no answer from GitHub within ${toString dispatchSec} s"
+      gh_said=$(printf '%s' "$gh_said" | tr '\n' ' ' \
+        | LC_ALL=C sed 's/[\x01-\x1f\x7f]//g; s/\xc2[\x80-\x9f]//g')
+      if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ]; then
+        write_export_record "$1" "$(date +%s)" "$4"
+      fi
+      return "$rc"
+    }
+  '';
+
   # Not every script calls every shared helper.
   withPrelude =
     args:
@@ -301,6 +347,8 @@ let
         # are dropped, per stream, so stdout stays machine-readable.
         scrub() { LC_ALL=C sed -u 's/[\x01-\x08\x0b-\x1f\x7f]//g; s/\xc2[\x80-\x9f]//g'; }
         run_scrubbed() { { "$@" 2>&1 1>&3 3>&- | scrub >&2; } 3>&1 | scrub; }
+
+        ${exportHelpers}
 
         # Each map line matches the login case-insensitively, as GitHub does.
         regen_maps() {
@@ -411,6 +459,32 @@ let
       || echo "warning: the board is not answering yet; see journalctl -u millhand-ui@$handle" >&2
     regen_maps
     echo "attached: GitHub account $login signs in at https://${vhost} and lands on $handle's board ($repo, port $port)"
+
+    # A copy that has been running for days has every tracker row and only
+    # the reports its newest daily minted.
+    rc=0
+    dispatch_export "$handle" "$repo" "$token" 0 || rc=$?
+    case "$rc" in
+      0)
+        echo "dispatched Export Reports on $repo''${gh_said:+ ($gh_said)}: the board fills in its older reports at its next Refresh once that run finishes, a minute or two from now"
+        ;;
+      124)
+        echo "warning: Export Reports on $repo may not have started ($gh_said); if it did, the board fills in its older reports at its next Refresh once it finishes. ${
+          if cfg.refreshInterval != null then
+            "If they are still missing a day from now, millhand-refresh dispatches another"
+          else
+            "If they stay missing, run it from the copy's Actions tab"
+        }" >&2
+        ;;
+      *)
+        echo "warning: could not dispatch Export Reports on $repo, so the board's older reports stay missing until one runs; ${
+          if cfg.refreshInterval != null then
+            "millhand-refresh tries again once the board reports them missing"
+          else
+            "run it from the copy's Actions tab"
+        }. GitHub said: $gh_said" >&2
+        ;;
+    esac
   '';
 
   tokenCommand = adminCommand "millhand-token" ''
@@ -433,7 +507,7 @@ let
     [ -e "$f" ] || die "$handle has no board (millhand-list)"
     # Unlinked before it stops, so a sign-in in between meets the no-board
     # page rather than a 502.
-    rm -f "$f"
+    rm -f "$f" "$(export_record "$handle")"
     regen_maps
     systemctl stop "millhand-ui@$handle.service"
     echo "detached $handle: its sign-in no longer reaches a board, and its token is gone."
@@ -744,10 +818,75 @@ let
       pkgs.gnused
       pkgs.gnugrep
       pkgs.curl
+      pkgs.jq
+      pkgs.gh
     ];
     text = ''
       body=$(mktemp)
       trap 'rm -f "$body"' EXIT
+
+      ${exportHelpers}
+
+      # A board lacks reports its cloud tracker links when it started
+      # mid-history or was down across two dailies (Refresh pulls only the
+      # newest). A report the export does not hold either stays missing for
+      # good, so after a dispatch another goes only when the count has grown
+      # past the fewest the board reported since, and a day has passed;
+      # otherwise such a report would dispatch one every hour. A count of 0
+      # keeps a record until its day is out, so one that falls to 0 and grows
+      # again waits too. Never fails the refresh, and a board on an older
+      # checkout sends no count at all.
+      request_export() {
+        local h=$1 f=$2 missing rec at="" fewest=0 now recent=0 repo rc=0
+        missing=$(jq -r '.missing_reports // 0' "$body" 2>/dev/null) || return 0
+        [[ "$missing" =~ ^[0-9]+$ ]] || return 0
+        rec=$(export_record "$h")
+        now=$(date +%s)
+        if [ -e "$rec" ]; then
+          at=$(getv dispatched "$rec")
+          fewest=$(getv missing "$rec")
+          [[ "$fewest" =~ ^[0-9]+$ ]] || fewest=0
+        fi
+        if [[ "$at" =~ ^[0-9]+$ ]]; then
+          # Written while the clock ran ahead, it would never come of age.
+          if [ "$at" -gt "$now" ]; then
+            at=$now
+            write_export_record "$h" "$at" "$fewest"
+          fi
+          [ $((now - at)) -ge 86400 ] || recent=1
+        fi
+        if [ "$missing" -eq 0 ]; then
+          if [ "$recent" -eq 0 ]; then
+            rm -f "$rec"
+          elif [ "$fewest" -ne 0 ]; then
+            write_export_record "$h" "$at" 0
+          fi
+          return 0
+        fi
+        if [[ "$at" =~ ^[0-9]+$ ]]; then
+          if [ "$missing" -lt "$fewest" ]; then
+            write_export_record "$h" "$at" "$missing"
+            return 0
+          fi
+          if [ "$missing" -eq "$fewest" ] || [ "$recent" -eq 1 ]; then
+            return 0
+          fi
+        fi
+        repo=$(getv JOB_SEARCH_REPO "$f")
+        dispatch_export "$h" "$repo" "$(getv GH_TOKEN "$f")" "$missing" || rc=$?
+        case "$rc" in
+          0)
+            echo "$h: $missing reports missing; dispatched Export Reports on $repo, which the next refresh fills them in from"
+            ;;
+          124)
+            echo "$h: $missing reports missing; Export Reports on $repo may not have started ($gh_said), and counts as dispatched" >&2
+            ;;
+          *)
+            echo "$h: $missing reports missing, and could not dispatch Export Reports on $repo: $gh_said" >&2
+            ;;
+        esac
+        return 0
+      }
 
       refresh_one() {
         local h=$1 f code
@@ -755,12 +894,16 @@ let
         # Credentials ride stdin, not argv: argv is world-readable in /proc.
         code=$(printf 'Authorization: Basic %s\n' \
             "$(printf ':%s' "$(getv UI_PASSWORD "$f")" | base64 -w0)" \
-          | curl -sS -m 300 -o "$body" -w '%{http_code}' -X POST -H @- \
+          | curl -sS -m ${toString refreshSec} -o "$body" -w '%{http_code}' -X POST -H @- \
               -H ${lib.escapeShellArg "Host: ${vhost}"} \
               -H ${lib.escapeShellArg "Origin: https://${vhost}"} \
               "http://127.0.0.1:$(getv PORT "$f")/api/refresh") || true
         case "$code" in
-          200 | 409)
+          200)
+            echo "$h: $(cat "$body")"
+            request_export "$h" "$f"
+            ;;
+          409)
             echo "$h: $(cat "$body")"
             ;;
           000)
@@ -1031,11 +1174,19 @@ in
       millhand-refresh = lib.mkIf (cfg.refreshInterval != null) {
         description = "Pull the newest cloud results into every Millhand board";
         after = [ "millhand-boards.service" ];
+        environment = ghEnv;
         serviceConfig = hardening // {
           Type = "oneshot";
           ExecStart = lib.getExe refreshAll;
+          # A oneshot has no start timeout by default, and one that never ends
+          # absorbs every later timer start and never fails, so never pages.
+          # Every call in it is capped and every board is a member's, so a run
+          # past this (one board to spare) is stuck in something uncapped.
+          TimeoutStartSec = (refreshSec + dispatchSec) * (lib.length members + 1);
           CapabilityBoundingSet = [ "" ];
           ReadOnlyPaths = [ registry ];
+          StateDirectory = baseNameOf exportState;
+          StateDirectoryMode = "0700";
         };
       };
 
