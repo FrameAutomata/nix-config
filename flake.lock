@@ -64,6 +64,26 @@
         "type": "github"
       }
     },
+    "millhand": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796581849,
+        "narHash": "sha256-N7ELUyUGN+dRWHdRjktEamLp4I6jv5QwOYLfrFSwN7Y=",
+        "owner": "FrameAutomata",
+        "repo": "Millhand",
+        "rev": "4decb6e819b67e2177c1048831cdd4fc81b10f10",
+        "type": "github"
+      },
+      "original": {
+        "owner": "FrameAutomata",
+        "repo": "Millhand",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796214477,
@@ -101,6 +121,7 @@
         "agenix": "agenix",
         "claude-code": "claude-code",
         "claude-desktop": "claude-desktop",
+        "millhand": "millhand",
         "nixpkgs": "nixpkgs",
         "nixpkgs-workstation": "nixpkgs-workstation"
       }
