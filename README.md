@@ -39,11 +39,13 @@ sudo nixos-rebuild switch --rollback             # undo
   host — `audio.nix` is the PipeWire stack the workstations and the TV seat share)
 - `modules/workstation/` — interactive base: Plasma, gaming, nix gc (audio via
   `modules/common/audio.nix`).
-  Three opt-in `dev-*.nix` layers sit on top, imported only by the hosts this
+  Four opt-in `dev-*.nix` layers sit on top, imported only by the hosts this
   repo is deployed from: `dev-tools.nix` (editors, `nixd`, `gh`, `claude-code`,
   `opencode`, direnv, the release check), `dev-databases.nix` (PostgreSQL + ClickHouse
-  for Traceway) and `dev-android.nix` (Android Studio, `adb`, a JDK — see
-  [Android development](#android-development-the-two-admin-workstations)).
+  for Traceway), `dev-android.nix` (Android Studio, `adb`, a JDK — see
+  [Android development](#android-development-the-two-admin-workstations)) and
+  `dev-security.nix` (bug bounty tooling — see
+  [Bug bounty](#bug-bounty-the-two-admin-workstations)).
   Anything true of *every* interactive machine stays in
   `default.nix`. `surfshark.nix` is opt-in the same way: Surfshark as a
   NetworkManager WireGuard profile, toggled from the network applet
@@ -852,7 +854,8 @@ machine:
   / Steam / browser / LibreOffice base is shared by every interactive machine;
   the editors, terminals, `nixd`, `gh`, `claude-code`, `opencode`, `headroom`, direnv and
   the NixOS-release check live in `dev-tools.nix`, the Traceway databases
-  in `dev-databases.nix`, and Android Studio / `adb` in `dev-android.nix`. All
+  in `dev-databases.nix`, Android Studio / `adb` in `dev-android.nix`, and the
+  bug bounty tooling in `dev-security.nix`. All
   are imported per host, by the two machines this repo is deployed from. The split is admin-vs-not, not desktop-vs-laptop, so
   there is still exactly one place to edit anything true of all three
   workstations.
@@ -1092,6 +1095,91 @@ claude'`). Anything that works in a terminal works there with no further setup.
   nixpkgs master. It reaches this repo when the release branch bumps it and
   `nix flake update nixpkgs-workstation` picks that up; check with
   `nix eval --raw .#nixosConfigurations.frame-automobile.pkgs.android-studio.version`.
+
+## Bug bounty (the two admin workstations)
+
+`modules/workstation/dev-security.nix` — imported by `frame-automata` and
+`frame-automobile`, not `wonudesktop` — puts the binaries an agent shells out
+to on PATH: recon (`subfinder`, `dnsx`, `httpx`, `katana`, `gau`, `ffuf`,
+`arjun`, `nuclei`, `interactsh-client`), source review (`semgrep`, `codeql`,
+`trufflehog`, `gitleaks`), Burp Suite (Community unless you hold a licence),
+`jq`, SecLists at `/run/current-system/sw/share/wordlists/seclists`, and
+`claude-via`. ZAP stays in `dev-tools.nix`.
+
+What steers the agent — skills, plugins, MCP registrations, ZAP's add-on — is
+**not declared**: each tool installs and updates its own copy under `~/.claude`
+or `~/.ZAP`, and a store copy would be read-only to it. That half is below.
+
+### First run — none of this is declarative
+
+1. **Skills.** In Claude Code:
+   ```
+   /plugin marketplace add trailofbits/skills
+   /plugin menu
+   ```
+   Take `audit-context-building`, `static-analysis` (drives the `semgrep` /
+   `codeql` here), `variant-analysis`, `differential-review`,
+   `insecure-defaults`, `fp-check` and `cvss-scoring`. For a recon-to-report
+   workflow, `shuvonsec/claude-bug-bounty` — read it before installing, and
+   leave `/autopilot` and `/spray` alone: scope checks there are rules the
+   agent is asked to follow, not a fence. OpenCode reads `~/.claude/skills`
+   too, so a skill installed once serves both.
+2. **ZAP MCP.** ZAP → Marketplace → *MCP Integration* → Install; Options → MCP
+   Integration → Enable, Generate a key. Then:
+   ```
+   claude mcp add --scope user --transport http zap https://localhost:8282 \
+     --header "Authorization: <key>"
+   ```
+   *Secure Only* is on by default and rejects plain HTTP; if the handshake
+   fails over https, untick it and use `http://`. Never expose 8282 beyond
+   localhost — its CORS policy allows any origin. Not yet run against this
+   ZAP.
+3. **Burp MCP.** Burp → Extensions → BApp Store → *MCP Server*; enable it in
+   its MCP tab (listens on `127.0.0.1:9876`). Register it the same way with
+   `claude mcp add --scope user --transport http burp http://127.0.0.1:9876/mcp`
+   (or SSE at the root URL, per the extension tab). This is the one that can
+   send a single edited request; ZAP's tool set cannot.
+4. **HackerOne.** Read-only, OAuth:
+   ```
+   claude mcp add-json hackerone --scope user '{"type":"http","url":"https://hackerone.com/-/v1/mcp","oauth":{"clientId":"d5HEIsfrQSO7rK_z7a0fXDBbKei7VxKj7df3GOQBQ5I","callbackPort":9384}}'
+   ```
+   then `/mcp` → hackerone → authenticate. Documented for organizations;
+   whether a researcher account gets in is unverified.
+5. **Gate active scans.** Many programs restrict automated scanning, so in the
+   hunting project's `.claude/settings.json` put `mcp__zap__zap_start_active_scan`
+   under `permissions.ask` (or `deny`).
+6. **nuclei templates.** `nuclei -update-templates` once; nuclei keeps them in
+   `~/nuclei-templates` and updates them itself, which is why no store copy is
+   installed.
+
+### Other models: `claude-via`
+
+```
+claude-via openrouter z-ai/glm-5.2
+claude-via opencode-go kimi-k3
+claude-via opencode claude-sonnet-5-5 --print "..."
+```
+
+Put each API key in `~/.config/claude-via/openrouter.token` or
+`~/.config/claude-via/opencode.token` (`chmod 600`; the `*.token` gitignore rule
+is for this repo, these live outside it). The wrapper pins the main model,
+every alias and the subagent model to the one ID, so a session measures one
+model, and blanks `ANTHROPIC_API_KEY` so a stray key never goes to a gateway.
+OpenCode Go needs its own subscription; the Zen key alone does not grant it.
+
+For Claude tiers per task no wrapper is needed: `claude --model opusplan`
+(Opus while planning, Sonnet executing), or `model:` in a subagent's
+frontmatter.
+
+### Things that will bite
+
+- Anthropic does not support Claude Code on non-Claude models; expect tool,
+  thinking and context-window quirks. MCP tool search turns itself off on a
+  non-Anthropic host.
+- Several OpenCode free models retain prompts or train on them, and free chat
+  models only work from OpenCode itself. Keep private-program data off them.
+- Burp Community throttles Intruder and has no Collaborator; the MCP extension
+  degrades accordingly.
 
 ## Surfshark (the three workstations)
 
