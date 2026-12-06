@@ -1,7 +1,9 @@
 # Millhand triage boards (github.com/FrameAutomata/Millhand) for the household,
 # all behind ONE vhost, https://jobs.<baseDomain>. A person signs in with
 # GitHub and lands on their own board; the pipeline keeps running in GitHub
-# Actions on their private copy, and this box serves only the board.
+# Actions on their private copy. This box serves the board and, once the admin
+# turns a board's owner mode on (`millhand-owner`), runs its AI features too,
+# spending the provider key the admin set for it (`millhand-key`).
 #
 # PEOPLE ARE RUNTIME STATE, NOT CONFIG. Like the Samba, FileBrowser and
 # headscale accounts homelab-onboard creates, a board is attached at runtime
@@ -28,6 +30,11 @@
 # `--forwarded-allow-ips 127.0.0.1` makes the board see the real client from
 # nginx's X-Forwarded-For, and UI_LAN=1 is what accepts the vhost's
 # cross-origin POSTs AND turns the board's password check on at all.
+# UI_REMOTE_OWNER is the one deliberate widening: it names the board's own
+# GitHub login, and a request whose X-Millhand-Login (nginx's, set over the
+# client's) matches it may use the AI routes. It lives in the registry file,
+# written only by `millhand-owner`, because the app ignores it from a
+# checkout's .env and refuses to start with it beside UI_TRUST_LOOPBACK_PEER.
 #
 # Checkouts are NOT managed by Nix: the board rewrites career-ops/ and
 # .ui-cache/ inside them on every status change, Refresh and Push. Attach
@@ -62,24 +69,56 @@ let
   firstPort = 8801;
   lastPort = 8899;
 
-  # Mirrors `packages.<system>.ui` in Millhand's flake (held there to
-  # requirements-ui.txt): the board imports none of the scraping stack.
-  pythonEnv = pkgs.python3.withPackages (
-    ps:
-    (with ps; [
-      fastapi
-      uvicorn
-      markdown
-      python-multipart
-    ])
-    ++ ps.uvicorn.optional-dependencies.standard
-  );
+  hosted = lib.getExe' cfg.package "millhand-hosted";
+  home = "/var/lib/millhand/%i";
+  checkout = "${home}/checkout";
 
   ghEnv = {
     GH_NO_UPDATE_NOTIFIER = "1";
     GH_PROMPT_DISABLED = "1";
     GIT_TERMINAL_PROMPT = "0";
   };
+  boardEnv = ghEnv // {
+    HOME = home;
+    PYTHONUNBUFFERED = "1";
+  };
+  uiEnv = boardEnv // {
+    UI_LAN = "1";
+    UI_ALLOWED_HOSTS = vhost;
+    # Present and empty, so the checkout's .env cannot set it: Millhand loads
+    # .env without overriding a name the environment already has, and behind
+    # nginx every peer is loopback.
+    UI_TRUST_LOOPBACK_PEER = "";
+  };
+
+  # The board fetches the postings people paste and runs node and LibreOffice
+  # over what it fetched. Millhand guards its own fetch; this covers every
+  # other process, in every unit carrying a board's identity: the clone and
+  # update units too, since the board can write the .git/config that git obeys
+  # there. IPv6 is not here because boardUser has no IPv6 socket at all.
+  # DNS is not cut only because the host's resolvers are public
+  # (networking.nameservers = homelab.upstreamDNS): a LAN resolver there would
+  # be fenced for any lookup that does not go through nsncd.
+  #
+  # Loopback stays open because nginx and the hourly refresh reach the board
+  # over it, and that is the fence's known hole: through 127.0.0.1 every
+  # internal vhost answers (nginx.nix allows 127.0.0.1) and so does every
+  # service bound to loopback, Vaultwarden, Immich, FileBrowser, AdGuard's UI,
+  # Scrutiny and Navidrome among them. Millhand's fetch of a pasted link
+  # refuses loopback; node, LibreOffice, npm and git do not. The fix is
+  # serving the board on a unix socket (uvicorn --uds, nginx proxy_pass unix:,
+  # curl --unix-socket for the refresh) and then adding "localhost" here.
+  privateNetworks = [
+    "10.0.0.0/8"
+    "172.16.0.0/12"
+    "192.168.0.0/16"
+    "169.254.0.0/16"
+    "100.64.0.0/10"
+    # One-way traffic still reaches every LAN device: Wake-on-LAN, SSDP,
+    # devices that take broadcast commands.
+    "224.0.0.0/4"
+    "255.255.255.255/32"
+  ];
 
   hardening = {
     NoNewPrivileges = true;
@@ -108,20 +147,63 @@ let
   };
 
   # A board's own identity: one dynamic user per person, its state dir the
-  # only thing it can write.
-  boardIdentity = hardening // {
+  # only thing it can write. boardUser alone is that identity without the
+  # registry file, for what runs a checkout's code but needs no credentials.
+  boardUser = hardening // {
     DynamicUser = true;
     User = "millhand-%i";
     StateDirectory = "millhand/%i";
     StateDirectoryMode = "0700";
-    EnvironmentFile = "${registry}/%i.env";
     CapabilityBoundingSet = [ "" ];
     AmbientCapabilities = [ "" ];
     SystemCallFilter = [
       "@system-service"
       "~@privileged"
     ];
+    # Fail a filtered call rather than kill the process. LibreOffice chowns
+    # its profile files to their owner (a no-op), and ~@privileged turned that
+    # into SIGSYS, killing every résumé render; the call stays blocked either
+    # way, and the board runs node and LibreOffice down paths nobody listed.
+    SystemCallErrorNumber = "EPERM";
+    IPAddressDeny = privateNetworks;
+    # No IPv6 at all. The LAN's devices hold global addresses in the ISP's
+    # prefix, which no fixed range can fence and which Millhand's guard reads
+    # as public. A failed socket() sends every client here (Python, Node, curl,
+    # Go) to the IPv4 address at once, where denying ::/0 would be a cgroup
+    # drop that hangs each connect to a dual-stack host until it times out.
+    # Nothing a board does needs IPv6: it listens on 127.0.0.1 and github.com
+    # has no IPv6 address.
+    RestrictAddressFamilies = [
+      "AF_INET"
+      "AF_UNIX"
+    ];
   };
+  boardIdentity = boardUser // {
+    EnvironmentFile = "${registry}/%i.env";
+  };
+
+  # The same settings as systemd-run arguments, rendered the way NixOS renders
+  # a unit (a list is one assignment per element), so a transient unit cannot
+  # drift from the template units. The caller replaces "%i" with the handle:
+  # a transient unit is no template instance, so %i cannot mean it there.
+  transientArgs =
+    { serviceConfig, environment }:
+    let
+      value =
+        v:
+        if v == true then
+          "true"
+        else if v == false then
+          "false"
+        else
+          toString v;
+    in
+    lib.escapeShellArgs (
+      lib.concatLists (
+        lib.mapAttrsToList (k: v: map (x: "--property=${k}=${value x}") (lib.toList v)) serviceConfig
+      )
+      ++ lib.mapAttrsToList (k: v: "--setenv=${k}=${v}") environment
+    );
 
   # Per invocation, never written to .git/config: a token there would outlive
   # its rotation. gh answers git's credential request from GH_TOKEN.
@@ -183,6 +265,42 @@ let
         board_handle() {
           is_member "$1" || die "'$1' is not a household member (homelab.household.members, or the admin)"
         }
+
+        board_file() {
+          board_handle "$1"
+          local f
+          f=$(envfile "$1")
+          [ -e "$f" ] || die "$1 has no board (millhand-list)"
+          printf '%s' "$f"
+        }
+
+        # Through a temp file in the registry itself, so a board never starts on
+        # a half-written EnvironmentFile and the result keeps mktemp's 0600.
+        setv() {
+          local tmp
+          tmp=$(mktemp "$registry/.edit.XXXXXX")
+          { grep -v "^$2=" "$1" || [ $? -eq 1 ]; printf '%s=%s\n' "$2" "$3"; } >"$tmp"
+          mv "$tmp" "$1"
+        }
+        unsetv() {
+          local tmp
+          tmp=$(mktemp "$registry/.edit.XXXXXX")
+          grep -v "^$2=" "$1" >"$tmp" || [ $? -eq 1 ]
+          mv "$tmp" "$1"
+        }
+
+        # A checkout reaches pipeline/hosted.py by a template merge and then the
+        # nightly fast-forward, so an older one is normal, not an error.
+        has_hosted() { [ -e "${privateRoot}/$1/checkout/pipeline/hosted.py" ]; }
+        need_hosted() {
+          has_hosted "$1" || die "$1's checkout predates hosted setup (no pipeline/hosted.py). It arrives once their copy merges the Millhand template update; the nightly fast-forward, or sudo systemctl start millhand-update@$1, then brings it here."
+        }
+
+        # What a checkout's code prints reaches root's terminal, so the control
+        # characters a terminal acts on (C0 but tab and newline, DEL, UTF-8 C1)
+        # are dropped, per stream, so stdout stays machine-readable.
+        scrub() { LC_ALL=C sed -u 's/[\x01-\x08\x0b-\x1f\x7f]//g; s/\xc2[\x80-\x9f]//g'; }
+        run_scrubbed() { { "$@" 2>&1 1>&3 3>&- | scrub >&2; } 3>&1 | scrub; }
 
         # Each map line matches the login case-insensitively, as GitHub does.
         regen_maps() {
@@ -282,6 +400,7 @@ let
     journalctl -u "$unit" -I -o cat --no-pager
 
     # Linked only once it answers, so the first sign-in never meets a 502.
+    echo "starting the board; its first start provisions the checkout, which can take a few minutes"
     systemctl start millhand-boards.service
     systemctl start "millhand-ui@$handle.service"
     for _ in $(seq 60); do
@@ -297,15 +416,11 @@ let
   tokenCommand = adminCommand "millhand-token" ''
     [ $# -eq 1 ] || { echo "usage: millhand-token <handle>   (new token on stdin or prompted)" >&2; exit 2; }
     handle=$1
-    board_handle "$handle"
-    f=$(envfile "$handle")
-    [ -e "$f" ] || die "$handle has no board (millhand-list)"
+    f=$(board_file "$handle")
     repo=$(getv JOB_SEARCH_REPO "$f")
     token=$(read_token "$repo")
     check_access "$repo" "$token"
-    tmp=$(mktemp "$registry/.token.XXXXXX")
-    { grep -v '^GH_TOKEN=' "$f"; printf 'GH_TOKEN=%s\n' "$token"; } >"$tmp"
-    mv "$tmp" "$f"
+    setv "$f" GH_TOKEN "$token"
     systemctl restart "millhand-ui@$handle.service"
     echo "rotated $handle's token and restarted the board"
   '';
@@ -326,13 +441,175 @@ let
   '';
 
   listCommand = adminCommand "millhand-list" ''
-    printf '%-14s %-20s %-36s %-5s %s\n' HANDLE GITHUB COPY PORT BOARD
+    printf '%-14s %-20s %-36s %-5s %-5s %s\n' HANDLE GITHUB COPY PORT OWNER BOARD
     for h in $(attached); do
       f=$(envfile "$h")
-      printf '%-14s %-20s %-36s %-5s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
-        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" \
+      owner=off
+      [ -z "$(getv UI_REMOTE_OWNER "$f")" ] || owner=on
+      printf '%-14s %-20s %-36s %-5s %-5s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
+        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" \
         "$(systemctl is-active "millhand-ui@$h.service" || true)"
     done
+  '';
+
+  ownerCommand = adminCommand "millhand-owner" ''
+    usage() { echo "usage: millhand-owner <handle> on|off" >&2; exit 2; }
+    [ $# -eq 2 ] || usage
+    handle=$1
+    f=$(board_file "$handle")
+    login=$(getv GITHUB_LOGIN "$f")
+    was=off
+    [ -z "$(getv UI_REMOTE_OWNER "$f")" ] || was=on
+    case "$2" in
+      on)
+        setv "$f" UI_REMOTE_OWNER "$login"
+        systemctl restart "millhand-ui@$handle.service"
+        echo "owner mode $was -> on for $handle: GitHub account $login may now use the board's AI features (today: Add-Job, which evaluates a posting from its link), spending the provider keys set with millhand-key"
+        grep -qE '^[A-Z][A-Z0-9_]*_API_KEY=' "$f" \
+          || echo "note: no provider key is set for this board; unless its checkout's .env has one, Add-Job has nothing to evaluate with: sudo millhand-key $handle <NAME>_API_KEY" >&2
+        has_hosted "$handle" \
+          || echo "note: this checkout predates owner mode, so the board ignores it until their copy takes the Millhand template update" >&2
+        ;;
+      off)
+        unsetv "$f" UI_REMOTE_OWNER
+        systemctl restart "millhand-ui@$handle.service"
+        echo "owner mode $was -> off for $handle: the board is back to reading, moving cards, Push and Refresh; its provider keys stay set (millhand-key --remove drops one)"
+        ;;
+      *) usage ;;
+    esac
+  '';
+
+  # The key arrives on a hidden prompt or stdin, never argv, which is
+  # world-readable in /proc; it reaches gh on stdin for the same reason.
+  keyCommand = adminCommand "millhand-key" ''
+    usage() {
+      echo "usage: millhand-key <handle> <NAME>_API_KEY [--also-cloud]   (key on stdin or prompted)" >&2
+      echo "       millhand-key <handle> <NAME>_API_KEY --remove [--also-cloud]" >&2
+      exit 2
+    }
+    [ $# -ge 2 ] || usage
+    handle=$1 var=$2
+    shift 2
+    cloud=0 remove=0
+    for a in "$@"; do
+      case "$a" in
+        --also-cloud) cloud=1 ;;
+        --remove) remove=1 ;;
+        *) usage ;;
+      esac
+    done
+    f=$(board_file "$handle")
+    [[ "$var" =~ ^[A-Z][A-Z0-9_]*_API_KEY$ ]] || die "'$var' is not a provider key name (like GEMINI_API_KEY)"
+    repo=$(getv JOB_SEARCH_REPO "$f")
+
+    if [ "$remove" -eq 0 ]; then
+      if [ -t 0 ]; then
+        read -rsp "$var for $handle's board: " value
+        echo >&2
+      else
+        IFS= read -r value || true
+      fi
+      [[ "$value" =~ ^[A-Za-z0-9_-]+$ ]] || die "that does not look like an API key (letters, digits, - and _ only)"
+    fi
+
+    # Before the board's half, so a refusal leaves nothing changed.
+    if [ "$cloud" -eq 1 ]; then
+      cfgdir=$(mktemp -d)
+      trap 'rm -rf "$cfgdir"' EXIT
+      if [ "$remove" -eq 0 ]; then
+        out=$(printf '%s' "$value" | GH_TOKEN="$(getv GH_TOKEN "$f")" GH_CONFIG_DIR="$cfgdir" \
+          gh secret set "$var" --repo "$repo" 2>&1) \
+          || die "could not set the repository secret $var on $repo, so nothing was changed. The board's token needs Secrets: read and write on that repository, which tokens attached so far do not carry: widen it (or set the secret in the copy's Settings), or run this without --also-cloud to set the board's key alone. GitHub said: $out"
+        echo "set repository secret $var on $repo: its daily evaluates on this key from its next run"
+      else
+        # The token reads the repository (attach checks it), so a 404 here is
+        # the secret, not the repository: already gone, or never set.
+        if out=$(GH_TOKEN="$(getv GH_TOKEN "$f")" GH_CONFIG_DIR="$cfgdir" \
+          gh secret delete "$var" --repo "$repo" 2>&1); then
+          echo "deleted repository secret $var on $repo: its daily has no $var from its next run"
+        elif [[ "$out" == *"HTTP 404"* ]]; then
+          echo "$repo has no repository secret $var, so there was none to delete"
+        else
+          die "could not delete the repository secret $var on $repo, so nothing was changed. The board's token needs Secrets: read and write on that repository. GitHub said: $out"
+        fi
+      fi
+    fi
+
+    if [ "$remove" -eq 0 ]; then
+      setv "$f" "$var" "$value"
+      echo "set $var for $handle's board"
+    else
+      unsetv "$f" "$var"
+      echo "removed $var from $handle's board"
+    fi
+    systemctl restart "millhand-ui@$handle.service"
+    echo "restarted the board; sudo millhand-check $handle shows what it can do now"
+  '';
+
+  seedArgs = transientArgs {
+    serviceConfig = boardUser // {
+      WorkingDirectory = checkout;
+    };
+    environment = boardEnv;
+  };
+  # The board's environment, for its provider keys, minus the two
+  # credentials no readiness check reads.
+  checkArgs = transientArgs {
+    serviceConfig = boardIdentity // {
+      WorkingDirectory = checkout;
+      UnsetEnvironment = [
+        "GH_TOKEN"
+        "UI_PASSWORD"
+      ];
+    };
+    environment = uiEnv;
+  };
+
+  # Root only checks and starts: the checkout's code runs in a transient unit
+  # under the board's own identity, so whatever it writes is the board's.
+  seedCommand = adminCommand "millhand-seed" ''
+    usage() {
+      echo "usage: millhand-seed <handle> [--replace] < seed.tgz" >&2
+      echo "       (seed.tgz from python -m pipeline.hosted pack --out seed.tgz, on a laptop clone of their copy)" >&2
+      exit 2
+    }
+    if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage; fi
+    handle=$1
+    replace=()
+    case "''${2-}" in
+      "") ;;
+      --replace) replace=(--replace) ;;
+      *) usage ;;
+    esac
+    board_file "$handle" >/dev/null
+    need_hosted "$handle"
+    [ ! -t 0 ] || die "give the setup archive on stdin: copy here what python -m pipeline.hosted pack --out seed.tgz made on a laptop clone of their copy, then sudo millhand-seed $handle < seed.tgz (README \"AI features\")"
+    args=(${seedArgs})
+    run_scrubbed systemd-run --unit="millhand-seed-$handle" --description="Seed the Millhand board's checkout ($handle)" \
+      --pipe --wait --collect --quiet "''${args[@]//"%i"/$handle}" \
+      -- ${hosted} seed "''${replace[@]}" \
+      || die "seeding $handle's checkout failed (see above); the board was not restarted"
+    systemctl restart "millhand-ui@$handle.service"
+    echo "seeded $handle's checkout and restarted the board; sudo millhand-check $handle shows what is ready"
+  '';
+
+  checkCommand = adminCommand "millhand-check" ''
+    usage() { echo "usage: millhand-check <handle> [--json] [--strict]" >&2; exit 2; }
+    [ $# -ge 1 ] || usage
+    handle=$1
+    shift
+    for a in "$@"; do
+      case "$a" in
+        --json | --strict) ;;
+        *) usage ;;
+      esac
+    done
+    board_file "$handle" >/dev/null
+    need_hosted "$handle"
+    args=(${checkArgs})
+    run_scrubbed systemd-run --unit="millhand-check-$handle" --description="Check the Millhand board's checkout ($handle)" \
+      --pipe --wait --collect --quiet "''${args[@]//"%i"/$handle}" \
+      -- ${hosted} check "$@" </dev/null
   '';
 
   cloneScript = pkgs.writeShellApplication {
@@ -358,6 +635,17 @@ let
       fi
       ${gitAuth} clone --quiet "$want" "$dest"
       echo "cloned $JOB_SEARCH_REPO at $(git -C "$dest" rev-parse --short HEAD)"
+    '';
+  };
+
+  provisionScript = pkgs.writeShellApplication {
+    name = "millhand-provision";
+    text = ''
+      if [ ! -e pipeline/hosted.py ]; then
+        echo "this checkout predates hosted provisioning (no pipeline/hosted.py); nothing to do, and the board runs as before"
+        exit 0
+      fi
+      exec ${hosted} provision
     '';
   };
 
@@ -506,6 +794,15 @@ in
   options.homelab.services.millhand = {
     enable = lib.mkEnableOption "household Millhand job boards behind one GitHub sign-in";
 
+    package = lib.mkOption {
+      type = lib.types.package;
+      description = ''
+        Millhand's `packages.<system>.board`: the board server
+        (`millhand-board`, its main program) and `millhand-hosted`, which
+        provisions, checks and seeds a checkout.
+      '';
+    };
+
     oauth2KeyFile = mkSecretOption {
       secret = "millhand-oauth2";
       optionPath = "homelab.services.millhand.oauth2KeyFile";
@@ -541,6 +838,10 @@ in
       tokenCommand
       detachCommand
       listCommand
+      ownerCommand
+      keyCommand
+      seedCommand
+      checkCommand
     ];
 
     systemd.tmpfiles.rules = [
@@ -604,6 +905,9 @@ in
           proxy_set_header Authorization $millhand_auth;
           proxy_set_header X-Millhand-Login $millhand_login;
           proxy_hide_header WWW-Authenticate;
+          # Refresh and Push wait on GitHub and can outlast nginx's 60 s
+          # default; the hourly refresh allows them 300 s too.
+          proxy_read_timeout 300s;
         '';
         "= /oauth2/auth" = {
           proxyPass = "http://${oauthAddress}";
@@ -626,30 +930,30 @@ in
     };
 
     systemd.services = {
+      # Wants, not Requires: every start provisions first and the board starts
+      # whatever the result, so a failed provision pages and shows in the
+      # page's readiness messages but is never a down board.
       "millhand-ui@" = {
         description = "Millhand board (%i)";
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
+        after = [
+          "network-online.target"
+          "millhand-provision@%i.service"
+        ];
+        wants = [
+          "network-online.target"
+          "millhand-provision@%i.service"
+        ];
         partOf = [ "millhand-boards.service" ];
         onFailure = lib.optional homelab.services.ntfy.enable "homelab-notify@%N.service";
         # With RestartSec=10s the default 5-in-10s limit can never trip, so a
         # crash loop would restart forever without ever reaching onFailure.
         startLimitIntervalSec = 300;
         startLimitBurst = 5;
-        path = [
-          pkgs.gh
-          pkgs.git
-        ];
-        environment = ghEnv // {
-          HOME = "/var/lib/millhand/%i";
-          UI_LAN = "1";
-          UI_ALLOWED_HOSTS = vhost;
-          PYTHONUNBUFFERED = "1";
-        };
+        environment = uiEnv;
         serviceConfig = boardIdentity // {
-          WorkingDirectory = "/var/lib/millhand/%i/checkout";
+          WorkingDirectory = checkout;
           ExecStart = lib.concatStringsSep " " [
-            "${pythonEnv}/bin/python -m uvicorn pipeline.app.server:app"
+            (lib.getExe cfg.package)
             "--host 127.0.0.1"
             "--port \${PORT}"
             "--forwarded-allow-ips 127.0.0.1"
@@ -659,12 +963,37 @@ in
         };
       };
 
+      # No registry file: provisioning needs no credentials, and npm must never
+      # see the board's GitHub token. Nothing schedules it either: the nightly
+      # update restarts a board whose checkout moved, and that start
+      # re-provisions, so a new pin or lockfile lands on its own.
+      "millhand-provision@" = {
+        description = "Provision the Millhand board's checkout (%i)";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        partOf = [ "millhand-boards.service" ];
+        onFailure = lib.optional homelab.services.ntfy.enable "homelab-notify@%N.service";
+        environment = boardEnv;
+        serviceConfig = boardUser // {
+          Type = "oneshot";
+          WorkingDirectory = checkout;
+          ExecStart = lib.getExe provisionScript;
+          # A oneshot has no start timeout by default, and the board waits on
+          # this one, so a stall would hold it down indefinitely. Millhand caps
+          # each step (a git call at 5 minutes, an npm install at 15) but not
+          # the run, whose caps add up to about 40, so a stall late in a slow
+          # provision is killed here, with no sentence naming the step. A
+          # longer limit would hold the board down longer on every such start.
+          TimeoutStartSec = "20min";
+        };
+      };
+
       "millhand-clone@" = {
         description = "Clone the Millhand board's checkout (%i)";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         environment = ghEnv // {
-          HOME = "/var/lib/millhand/%i";
+          HOME = home;
         };
         serviceConfig = boardIdentity // {
           Type = "oneshot";
@@ -677,7 +1006,7 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         environment = ghEnv // {
-          HOME = "/var/lib/millhand/%i";
+          HOME = home;
         };
         serviceConfig = boardIdentity // {
           Type = "oneshot";
@@ -747,15 +1076,24 @@ in
     ++ lib.optional (cfg.updateInterval != null) "millhand-update";
 
     # Every tracker and report: the only copy outside an Actions cache that
-    # evicts after 7 idle days. Stopping the starter stops every board
-    # (PartOf), and starting it brings them back.
+    # evicts after 7 idle days. Stopping the starter stops every board and any
+    # provisioning in flight (PartOf), and starting it brings them back.
     homelab.services.backup = {
       statePaths = [
         privateRoot
         registry
       ];
       quiesceUnits = [ "millhand-boards" ];
-      excludePaths = [ "${privateRoot}/*/checkout/.ui-cache/latest" ];
+      excludePaths = [
+        "${privateRoot}/*/checkout/.ui-cache/latest"
+        # npm's trees and cache, fontconfig's cache, LibreOffice's profile:
+        # the next provision or résumé render rebuilds each
+        "${privateRoot}/*/checkout/node_modules"
+        "${privateRoot}/*/checkout/career-ops/node_modules"
+        "${privateRoot}/*/.npm"
+        "${privateRoot}/*/.cache"
+        "${privateRoot}/*/checkout/output/.lo-profile"
+      ];
     };
   };
 }

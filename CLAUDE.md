@@ -123,8 +123,28 @@ host NOT administered by the person using it, NOT yet installed).
   (`sudo millhand-attach`, like homelab-onboard's accounts): never name a
   person, login or copy here, and never add per-person Nix config. Never set
   UI_TRUST_LOOPBACK_PEER (behind nginx every peer is loopback). The map files
-  are included by GLOB so nginx -t passes with none. Runbook: README
-  "Millhand job boards"
+  are included by GLOB so nginx -t passes with none. The board runs Millhand's
+  own `packages.<system>.board` from the `millhand` flake input (set for
+  wheezertbts in flake.nix; the module stays input-agnostic): never bring back
+  a hand-copied Python env. `millhand-provision@` runs before every board start
+  under the board's identity but WITHOUT the registry EnvironmentFile (npm must
+  never see the GitHub token), and the board only Wants it, so a failed
+  provision never downs a board. UI_REMOTE_OWNER (owner mode: the AI routes)
+  is written only by `millhand-owner` into the registry file (the app ignores
+  it from a checkout's .env and refuses it beside UI_TRUST_LOOPBACK_PEER).
+  Every unit with a board's identity, and the transient seed/check units
+  rendered from the same attrset, carries the egress fence: NO IPv6 socket
+  (RestrictAddressFamilies; the LAN's devices hold global v6 addresses from
+  the ISP's prefix, which no range fences, and denying ::/0 instead hangs
+  every connect to a dual-stack host) plus IPAddressDeny on the IPv4
+  LAN/tailnet/link-local/multicast/broadcast ranges. Loopback is open, so
+  every internal vhost and loopback-bound service is reachable (the fix is
+  unix sockets, see the comment on privateNetworks); DNS is left alone only
+  because the host's resolvers are public. SystemCallErrorNumber=EPERM there
+  is load-bearing: without it LibreOffice's chown is SIGSYS and every résumé
+  render dies. Root never runs checkout code: it edits registry files and
+  starts units, and what a checkout prints to root's terminal goes through
+  run_scrubbed. Runbook: README "Millhand job boards"
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —

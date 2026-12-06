@@ -95,16 +95,18 @@ client-side encryption (e.g. Cryptomator) over their private share.
 `https://jobs.<baseDomain>` (tailnet/LAN only). People sign in with GitHub and
 land on their own board — read the evaluations, move cards, Push and Refresh —
 with nothing installed. Each person's daily search runs in GitHub Actions on
-their own private copy; this box only hosts the board, refreshes every board
-hourly and fast-forwards every checkout nightly (`millhand-refresh`,
-`millhand-update`; both push to ntfy when something needs a human).
+their own private copy; this box hosts the board, refreshes every board hourly
+and fast-forwards every checkout nightly (`millhand-refresh`,
+`millhand-update`; both push to ntfy when something needs a human). For a board
+whose owner mode is on it also runs the AI features, on a provider key you
+supply (see "AI features" below).
 
 **Who has a board is runtime state, never this repo.** Boards are attached with
-`millhand-attach` and live in `/var/lib/millhand-boards` (tokens, root-only)
-and `/var/lib/private/millhand/<handle>` (checkouts). Nothing here names a
-person, a GitHub login or a copy, and adding someone needs no rebuild. Any
-GitHub account can sign in; one that is not linked to a board gets a page
-saying so and nothing else.
+`millhand-attach` and live in `/var/lib/millhand-boards` (tokens, provider keys
+and owner mode; root-only) and `/var/lib/private/millhand/<handle>`
+(checkouts). Nothing here names a person, a GitHub login or a copy, and adding
+someone needs no rebuild. Any GitHub account can sign in; one that is not
+linked to a board gets a page saying so and nothing else.
 
 ### One-time setup
 
@@ -149,8 +151,68 @@ login is linked explicitly, never inferred from the repo's owner.
 checkout so that attaching the same copy again picks up where it left off.
 
 Reset, pipeline runs, the Setup wizard and the template update are refused
-through the proxy by design (the boards trust no proxied peer); run those from
-a checkout on a workstation.
+through the proxy by design (the boards trust no proxied peer, and owner mode
+adds only Add-Job); run those from a checkout on a workstation.
+
+### AI features
+
+Owner mode lets a board's own GitHub login use its AI features here. Today that
+is **Add-Job**, which evaluates a posting from its link with an LLM, spending
+the provider key you set for that board. Setting the key is the spending
+decision, not owner mode: from `millhand-key` on, the key is in the board's
+environment, where their copy's own code (theirs to change, brought here by the
+nightly update) runs with owner mode on or off. Owner mode decides only whether
+the board offers Add-Job; `millhand-key … --remove` is what stops the spending.
+With neither, a board does what it always did.
+
+Per board, in order:
+
+1. Seed their setup (CV, profile, search config) from a laptop clone of their
+   copy. The archive holds their CV, which is why `--out` (owner-only, unlike a
+   shell redirect) and why it is deleted after; sudo here asks for a password,
+   which it cannot read through a pipe carrying the archive, so copy it over:
+   ```sh
+   python -m pipeline.hosted pack --out seed.tgz
+   scp seed.tgz <admin>@<server>:
+   ssh -t <admin>@<server> 'sudo millhand-seed <handle> < seed.tgz && rm -f seed.tgz'
+   rm seed.tgz
+   ```
+   Where sudo asks no password it is one pipe:
+   `python -m pipeline.hosted pack | ssh <admin>@<server> sudo millhand-seed <handle>`.
+   A seed is all or nothing: if any file in the archive is already in the
+   checkout, nothing is written and `seed.tgz` stays on the server. Run the
+   same line with `--replace` after the handle to overwrite them, or delete it.
+2. `sudo millhand-key <handle> GEMINI_API_KEY` (any `<NAME>_API_KEY`; the key
+   on a hidden prompt or stdin, never argv; `--remove` drops it).
+   `--also-cloud` also sets it as the copy's repository secret, which pays for
+   their cloud daily too. That needs *Secrets* read/write on the board's token,
+   which tokens attached so far do not carry, so for now it refuses and changes
+   nothing. `--remove --also-cloud` deletes the copy's repository secret of
+   that name whoever set it, so a daily running on their own key stops
+   evaluating.
+3. `sudo millhand-check <handle>` says which features are ready, reading the
+   same keys the board does.
+4. `sudo millhand-owner <handle> on`; `millhand-list` shows it as OWNER.
+
+`sudo millhand-owner <handle> off` turns it off (keys stay until
+`millhand-key … --remove`). The board's GitHub token is unchanged by all of
+this.
+
+Every board start first runs `millhand-provision@<handle>` (career-ops at its
+pinned commit, plus npm) as the board's own user and without its token; a
+failure pushes to ntfy and the board starts anyway. A checkout older than this
+feature (no `pipeline/hosted.py`, until their copy merges the Millhand template
+update and the nightly fast-forward brings it here) skips provisioning and runs
+as before; seed and check refuse on it.
+
+Boards, and everything they start, have no IPv6 at all (the LAN's devices hold
+global IPv6 addresses no fixed range can fence) and cannot reach LAN, tailnet,
+link-local, multicast or broadcast addresses over IPv4: only loopback and the
+internet. Loopback is the known hole: it reaches every internal vhost and every
+service bound to loopback, Vaultwarden, Immich and FileBrowser among them.
+Millhand's fetch of a pasted link refuses it, but node, LibreOffice, npm and git
+do not. Closing it means serving the boards on unix sockets (the comment on
+`privateNetworks` in `millhand.nix` has the steps).
 
 ## Living-room TV (`wheezertbts` → HDMI)
 
