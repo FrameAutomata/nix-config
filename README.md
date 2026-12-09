@@ -135,13 +135,16 @@ linked to a board gets a page saying so and nothing else.
    copy in it, set up from a workstation (the Setup wizard, with `gh` signed in
    as them). Their daily then spends their account's Actions minutes, not
    yours — one account's 2,000 a month does not stretch to a household.
-3. On that copy, a fine-grained token limited to the one repository: *Actions*
-   read and write, *Contents* read. Note its expiry: a lapsed token makes the
-   hourly refresh page.
+3. On that copy, a fine-grained token limited to the one repository: *Actions*,
+   *Secrets* and *Variables* read and write, *Contents* read. Secrets and
+   Variables are what the board's Setup wizard saves to; a token without one of
+   them still attaches, with a warning saying what the board cannot do. Note its
+   expiry: a lapsed token makes the hourly refresh page.
 4. `sudo millhand-attach <handle> <github-login> <owner/repo>`. The token is
    read from a hidden prompt (or stdin), never argv. It checks the token can
-   read the copy, clones it, starts the board, and links the login once the
-   board answers. They sign in at `https://jobs.<baseDomain>`.
+   read the copy (and warns about any other grant it lacks), clones it, starts
+   the board, and links the login once the board answers. They sign in at
+   `https://jobs.<baseDomain>`.
 
 Last, attach dispatches the copy's **Export Reports** workflow, a minute or two
 of its account's Actions minutes. A copy that has run for days hands a new
@@ -166,20 +169,32 @@ login is linked explicitly, never inferred from the repo's owner.
 `millhand-detach <handle>` unlinks the login and forgets the token, keeping the
 checkout so that attaching the same copy again picks up where it left off.
 
-Reset, pipeline runs, the Setup wizard and the template update are refused
-through the proxy by design (the boards trust no proxied peer, and owner mode
-adds only Add-Job); run those from a checkout on a workstation.
+A token made before boards asked for *Secrets* and *Variables* lacks them, so
+the Setup wizard on that board cannot save to GitHub. To widen it, edit the
+token's permissions on GitHub, or make a new one and run
+`sudo millhand-token <handle>`. Attach and `millhand-token` check each grant and
+warn about any that is missing, but for read only: write cannot be checked
+without writing to the person's repository, so a grant left at read-only passes
+the check and fails at the wizard's first save.
+
+Reset, pipeline runs and the template update are refused through the proxy by
+design (the boards trust no proxied peer); run those from a checkout on a
+workstation. Owner mode is the one widening, for the board's own login only
+(see "AI features").
 
 ### AI features
 
-Owner mode lets a board's own GitHub login use its AI features here. Today that
-is **Add-Job**, which evaluates a posting from its link with an LLM, spending
-the provider key you set for that board. Setting the key is the spending
+Owner mode turns a board's AI features on for its own GitHub login, spending the
+provider key you set for that board; `sudo millhand-check <handle>` lists which
+are ready. It also opens the board's Setup wizard to that login, which saves to
+the copy's repository secrets and variables with the board's token (hence the
+token's *Secrets* and *Variables* grants). Which features a board has depends on
+its checkout (see "Keeping a board current"). Setting the key is the spending
 decision, not owner mode: from `millhand-key` on, the key is in the board's
 environment, where their copy's own code (theirs to change, brought here by the
 nightly update) runs with owner mode on or off. Owner mode decides only whether
-the board offers Add-Job; `millhand-key … --remove` is what stops the spending.
-With neither, a board does what it always did.
+the board offers the features; `millhand-key … --remove` is what stops the
+spending. With neither, a board does what it always did.
 
 Per board, in order:
 
@@ -201,11 +216,11 @@ Per board, in order:
 2. `sudo millhand-key <handle> GEMINI_API_KEY` (any `<NAME>_API_KEY`; the key
    on a hidden prompt or stdin, never argv; `--remove` drops it).
    `--also-cloud` also sets it as the copy's repository secret, which pays for
-   their cloud daily too. That needs *Secrets* read/write on the board's token,
-   which tokens attached so far do not carry, so for now it refuses and changes
-   nothing. `--remove --also-cloud` deletes the copy's repository secret of
-   that name whoever set it, so a daily running on their own key stops
-   evaluating.
+   their cloud daily too. That needs *Secrets* read and write on the board's
+   token; without it, it refuses and changes nothing (widening a token is under
+   "Adding a person"). `--remove --also-cloud` deletes the copy's repository
+   secret of that name whoever set it, so a daily running on their own key
+   stops evaluating.
 3. `sudo millhand-check <handle>` says which features are ready, reading the
    same keys the board does.
 4. `sudo millhand-owner <handle> on`; `millhand-list` shows it as OWNER.
@@ -229,6 +244,74 @@ service bound to loopback, Vaultwarden, Immich and FileBrowser among them.
 Millhand's fetch of a pasted link refuses it, but node, LibreOffice, npm and git
 do not. Closing it means serving the boards on unix sockets (the comment on
 `privateNetworks` in `millhand.nix` has the steps).
+
+By default each board is capped at 2 GB of memory and 512 tasks
+(`homelab.services.millhand.boardMemoryMax` / `boardTasksMax`), so one board's
+runaway résumé render cannot squeeze the rest of the server. Boards get no swap,
+so past the memory cap the OOM killer acts inside that board, rather than the
+board filling the server's swap, and systemd restarts it; if its journal shows
+that during ordinary renders, raise the option.
+
+### Keeping a board current
+
+A new Millhand feature reaches a board only once the person's copy has merged
+the Millhand template: the nightly fast-forward follows the copy's `main` and
+nothing else. (One that also needs a new dependency waits for this repo's
+`millhand` input too; see the comment on it in `flake.nix`.) A copy that opted
+in (the Setup wizard's "Keep my copy updated weekly") merges on Mondays by
+itself. Otherwise, with the person's say-so (it merges into their history),
+dispatch the copy's **Update from Template** with the board's own token, then
+fast-forward the board once that run is green rather than waiting for 03:30:
+
+```sh
+sudo sh -c 'GH_TOKEN=$(sed -n "s/^GH_TOKEN=//p" /var/lib/millhand-boards/<handle>.env) gh workflow run update-from-template.yml -R <owner/repo>'
+sudo systemctl start millhand-update@<handle>
+```
+
+The token stays in the shell's environment, never on `gh`'s argv. That
+workflow pushes with the copy's own Actions token, which GitHub never lets
+change anything under `.github/workflows`, so a template change touching a
+workflow fails there. Someone whose own GitHub credentials carry the
+*workflow* scope (`gh auth refresh -s workflow`) has to merge it instead, from
+a workstation checkout of the copy: its UI's **⬆ Update**, or a merge pushed by
+hand. The board's token cannot merge it either, since it only reads the code,
+and must never get *Contents* write or *Workflows*: either lets it change code
+the copy's workflows run with every secret in the copy. Its *Variables* write
+already reaches one secret: the daily sends the copy's `OPENAI_API_KEY` to
+whatever the `OPENAI_BASE_URL` variable names, and `BATCH_PROVIDER` picks that
+provider, so a leaked board token can redirect that key. (The fix, reading that
+URL from a secret, is Millhand's.)
+
+### Removing a board
+
+1. Any provider key set with `--also-cloud`: remove it from their copy first,
+   while the board still exists, or their daily keeps spending it:
+   `sudo millhand-key <handle> <NAME>_API_KEY --remove --also-cloud`.
+2. `sudo millhand-detach <handle>`: stops the board, unlinks the login, and
+   deletes its registry file (token, internal password, provider keys) and its
+   export record.
+3. Revoke the board's token on GitHub; detach only forgets it here.
+4. Delete the board's data (checkout, tracker, reports, the seeded CV); the
+   second path is systemd's symlink to the first:
+   ```sh
+   sudo rm -rf /var/lib/private/millhand/<handle> /var/lib/millhand/<handle>
+   ```
+5. The restic backups still hold `/var/lib/private/millhand/<handle>` and
+   `/var/lib/millhand-boards/<handle>.env` (login, copy, token, provider keys)
+   until those snapshots age out (7 daily, 4 weekly, 6 monthly: about six
+   months), in the local repo and in B2, which copies it nightly. To purge
+   sooner, rewrite the local repo first (the nightly copy would otherwise put
+   the old snapshots back in B2), then B2, then prune both:
+   ```sh
+   x="--exclude /var/lib/private/millhand/<handle> --exclude /var/lib/millhand-boards/<handle>.env"
+   sudo restic-local rewrite --forget $x && sudo restic-local prune
+   sudo restic-b2-prune rewrite --forget $x && sudo restic-b2-prune prune
+   ```
+   The board's log lines (`journalctl -u millhand-ui@<handle>`) stay until
+   journald rotates them out.
+
+Their copy, its secrets and its Actions history are theirs, in their GitHub
+account; beyond the secret step 1 removes, nothing here touches them.
 
 ## Living-room TV (`wheezertbts` → HDMI)
 
