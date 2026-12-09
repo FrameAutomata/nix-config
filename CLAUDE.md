@@ -129,9 +129,23 @@ host NOT administered by the person using it, NOT yet installed).
   a hand-copied Python env. `millhand-provision@` runs before every board start
   under the board's identity but WITHOUT the registry EnvironmentFile (npm must
   never see the GitHub token), and the board only Wants it, so a failed
-  provision never downs a board. UI_REMOTE_OWNER (owner mode: the AI routes)
-  is written only by `millhand-owner` into the registry file (the app ignores
-  it from a checkout's .env and refuses it beside UI_TRUST_LOOPBACK_PEER).
+  provision never downs a board. UI_REMOTE_OWNER (owner mode: the AI routes
+  and the Setup wizard) is written only by `millhand-owner` into the registry
+  file (the app ignores it from a checkout's .env and refuses it beside
+  UI_TRUST_LOOPBACK_PEER); its messages name no feature list, pointing at
+  `millhand-check` instead, because the features arrive with the checkout.
+  The board's token is fine-grained on the one copy with Actions, Secrets and
+  Variables read/write and Contents read (the hosted Setup wizard writes the
+  copy's secrets and variables with it), and never Contents write or
+  Workflows: either changes code a workflow runs with every secret, so a
+  template change touching .github/workflows is merged by a person, never by
+  this token or the update-from-template it dispatches. Variables write
+  already steers one secret (the daily sends OPENAI_API_KEY to
+  vars.OPENAI_BASE_URL); the fix is Millhand's (that URL from a secret), not
+  dropping the grant the wizard needs.
+  check_access fails only on the clone; every other grant probe is a GET that
+  warns on a 403 and never fails an attach or a rotation, and must never be
+  made to prove write by writing to the person's repository.
   Every unit with a board's identity, and the transient seed/check units
   rendered from the same attrset, carries the egress fence: NO IPv6 socket
   (RestrictAddressFamilies; the LAN's devices hold global v6 addresses from
@@ -154,7 +168,15 @@ host NOT administered by the person using it, NOT yet installed).
   report missing from the export too re-dispatches daily forever. Every call
   in millhand-refresh stays time-capped (gh has no timeout of its own, and a
   oneshot that never ends never pages), and a timed-out dispatch is recorded
-  as made, or a slow GitHub breaks the once-a-day bound.
+  as made, or a slow GitHub breaks the once-a-day bound. The jobs vhost's
+  clientMaxBodySize stays explicit and above the app's own résumé cap, so
+  nginx's bare 413 never meets a résumé the app would take.
+  MemoryMax/TasksMax sit on `millhand-ui@` alone, as options
+  (boardMemoryMax/boardTasksMax) an admin raises rather than hard-coded
+  numbers; the 2G default is a quarter of the 8 GB server, and past it systemd
+  restarts that one board (default OOMPolicy=stop). MemorySwapMax=0 beside
+  them is load-bearing: the server has swap, and without it a board at its cap
+  swaps into it and is OOM-killed only once that shared swap is full.
   Runbook: README "Millhand job boards"
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =

@@ -23,18 +23,21 @@
 # never holds a board password at all.
 #
 # THE LOAD-BEARING PART IS WHAT IS NOT SET. The app refuses its dangerous
-# routes (start-over, pipeline runs, the route that writes repository secrets,
-# the template update that pushes) to any peer it does not trust as the local
-# admin, and behind nginx every TCP peer is loopback. UI_TRUST_LOOPBACK_PEER is
-# what would hand those routes to anyone who can sign in, so it is never set.
+# routes (start-over, pipeline runs, the template update that pushes) to any
+# peer it does not trust as the local admin, and behind nginx every TCP peer is
+# loopback. UI_TRUST_LOOPBACK_PEER is what would hand those routes to anyone
+# who can sign in, so it is never set.
 # `--forwarded-allow-ips 127.0.0.1` makes the board see the real client from
 # nginx's X-Forwarded-For, and UI_LAN=1 is what accepts the vhost's
 # cross-origin POSTs AND turns the board's password check on at all.
 # UI_REMOTE_OWNER is the one deliberate widening: it names the board's own
 # GitHub login, and a request whose X-Millhand-Login (nginx's, set over the
-# client's) matches it may use the AI routes. It lives in the registry file,
-# written only by `millhand-owner`, because the app ignores it from a
-# checkout's .env and refuses to start with it beside UI_TRUST_LOOPBACK_PEER.
+# client's) matches it may use the owner's routes: the AI features, and the
+# Setup wizard, which writes the copy's repository secrets and variables with
+# the board's GH_TOKEN (hence that token's Secrets and Variables grants). It
+# lives in the registry file, written only by `millhand-owner`, because the
+# app ignores it from a checkout's .env and refuses to start with it beside
+# UI_TRUST_LOOPBACK_PEER.
 #
 # Checkouts are NOT managed by Nix: the board rewrites career-ops/ and
 # .ui-cache/ inside them on every status change, Refresh and Push. Attach
@@ -372,7 +375,7 @@ let
         read_token() {
           local t
           if [ -t 0 ]; then
-            read -rsp "Fine-grained GitHub token for $1 (Actions read/write, Contents read): " t
+            read -rsp "Fine-grained GitHub token for $1 (that repository only: Actions, Secrets and Variables read and write, Contents read): " t
             echo >&2
           else
             IFS= read -r t || true
@@ -381,9 +384,23 @@ let
           printf '%s' "$t"
         }
 
-        # The clone is what must work, so it is the hard check. Actions access
-        # can only be probed through the API, and a missing grant makes the
-        # first refresh page, so a probe that cannot reach GitHub only warns.
+        # grant_probe <repo> <token> <cfgdir> <endpoint> <permission> <what fails without it>
+        # A GET, so it proves read at most: write cannot be checked without
+        # writing to the person's repository.
+        grant_probe() {
+          local said
+          said=$(GH_TOKEN="$2" GH_CONFIG_DIR="$3" GH_PROMPT_DISABLED=1 \
+            gh api "repos/$1/$4?per_page=1" --silent 2>&1) && return 0
+          if [[ "$said" == *"HTTP 403"* ]]; then
+            echo "warning: the token has no $5 access on $1; without it, $6. It needs $5: read and write (edit the token's permissions on GitHub, or make a new one and run millhand-token); only read can be checked without writing" >&2
+          else
+            echo "warning: could not confirm $5 access on $1; without $5: read and write, $6" >&2
+          fi
+        }
+
+        # The clone is what must work, so it is the hard check. Every other
+        # grant is a feature the board loses, not a board that cannot run, so
+        # its probe only warns, and never stops an attach or a rotation.
         check_access() {
           local cfgdir
           cfgdir=$(mktemp -d)
@@ -392,10 +409,11 @@ let
             rm -rf "$cfgdir"
             die "that token cannot read https://github.com/$1 (it needs Contents: read on that repository)"
           fi
-          if ! GH_TOKEN="$2" GH_CONFIG_DIR="$cfgdir" GH_PROMPT_DISABLED=1 \
-               gh api "repos/$1/actions/runs?per_page=1" --silent 2>/dev/null; then
-            echo "warning: could not confirm Actions access on $1; Refresh and Push need Actions read/write" >&2
-          fi
+          grant_probe "$1" "$2" "$cfgdir" actions/runs Actions "Refresh and Push fail"
+          grant_probe "$1" "$2" "$cfgdir" actions/secrets Secrets \
+            "the Setup wizard on the board cannot save to GitHub and millhand-key --also-cloud refuses"
+          grant_probe "$1" "$2" "$cfgdir" actions/variables Variables \
+            "the Setup wizard on the board cannot save to GitHub"
           rm -rf "$cfgdir"
         }
 
@@ -538,9 +556,9 @@ let
       on)
         setv "$f" UI_REMOTE_OWNER "$login"
         systemctl restart "millhand-ui@$handle.service"
-        echo "owner mode $was -> on for $handle: GitHub account $login may now use the board's AI features (today: Add-Job, which evaluates a posting from its link), spending the provider keys set with millhand-key"
+        echo "owner mode $was -> on for $handle: the board's AI features are on for GitHub account $login, spending the provider keys set with millhand-key; sudo millhand-check $handle lists what is ready"
         grep -qE '^[A-Z][A-Z0-9_]*_API_KEY=' "$f" \
-          || echo "note: no provider key is set for this board; unless its checkout's .env has one, Add-Job has nothing to evaluate with: sudo millhand-key $handle <NAME>_API_KEY" >&2
+          || echo "note: no provider key is set for this board; unless its checkout's .env has one, its AI features have nothing to run on: sudo millhand-key $handle <NAME>_API_KEY" >&2
         has_hosted "$handle" \
           || echo "note: this checkout predates owner mode, so the board ignores it until their copy takes the Millhand template update" >&2
         ;;
@@ -593,7 +611,7 @@ let
       if [ "$remove" -eq 0 ]; then
         out=$(printf '%s' "$value" | GH_TOKEN="$(getv GH_TOKEN "$f")" GH_CONFIG_DIR="$cfgdir" \
           gh secret set "$var" --repo "$repo" 2>&1) \
-          || die "could not set the repository secret $var on $repo, so nothing was changed. The board's token needs Secrets: read and write on that repository, which tokens attached so far do not carry: widen it (or set the secret in the copy's Settings), or run this without --also-cloud to set the board's key alone. GitHub said: $out"
+          || die "could not set the repository secret $var on $repo, so nothing was changed. The board's token needs Secrets: read and write on that repository, which a token made before boards asked for it lacks: edit the token's permissions on GitHub, or make a new one and run millhand-token $handle (or set the secret in the copy's Settings, or run this without --also-cloud to set the board's key alone). GitHub said: $out"
         echo "set repository secret $var on $repo: its daily evaluates on this key from its next run"
       else
         # The token reads the repository (attach checks it), so a 404 here is
@@ -973,6 +991,33 @@ in
         hand.
       '';
     };
+
+    boardMemoryMax = lib.mkOption {
+      type = lib.types.str;
+      default = "2G";
+      example = "3G";
+      description = ''
+        systemd MemoryMax for each board (`millhand-ui@`), which also gets no
+        swap. A board runs node merges and LibreOffice résumé renders (several
+        candidates per tailored résumé) on a server every other service shares
+        (8 GB on wheezertbts), so a runaway render meets the OOM killer inside
+        its own board instead of squeezing the box; systemd then restarts that
+        board. Raise it if a board's journal shows OOM kills during ordinary
+        renders.
+      '';
+    };
+
+    boardTasksMax = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 512;
+      description = ''
+        systemd TasksMax (processes and threads) for each board
+        (`millhand-ui@`), so a fork or thread loop in the node or LibreOffice
+        a checkout runs is refused inside that board rather than exhausting
+        the host's PIDs. Raise it if a board logs failures to start a process
+        or thread.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -1010,6 +1055,10 @@ in
 
     homelab.nginx.internal.${subdomain} = {
       proxyPass = "http://127.0.0.1:$millhand_port";
+      # The Setup wizard uploads a résumé. Kept above the app's own cap (which
+      # refuses with a sentence), so nginx's bare 413 never meets a résumé the
+      # app would take.
+      clientMaxBodySize = "10m";
       dashboard = {
         name = "Job board";
         description = "Your job search — sign in with GitHub";
@@ -1103,6 +1152,12 @@ in
           ];
           Restart = "on-failure";
           RestartSec = "10s";
+          MemoryMax = cfg.boardMemoryMax;
+          # Swap is uncapped by default, so a board at MemoryMax would push the
+          # excess into the swap every service shares and meet the OOM killer
+          # only once that is full.
+          MemorySwapMax = "0";
+          TasksMax = cfg.boardTasksMax;
         };
       };
 
