@@ -1112,18 +1112,21 @@ or `~/.ZAP`, and a store copy would be read-only to it. That half is below.
 
 ### First run — none of this is declarative
 
-1. **Skills.** In Claude Code:
-   ```
-   /plugin marketplace add trailofbits/skills
-   /plugin menu
-   ```
-   Take `audit-context-building`, `static-analysis` (drives the `semgrep` /
-   `codeql` here), `variant-analysis`, `differential-review`,
-   `insecure-defaults`, `fp-check` and `cvss-scoring`. For a recon-to-report
-   workflow, `shuvonsec/claude-bug-bounty` — read it before installing, and
-   leave `/autopilot` and `/spray` alone: scope checks there are rules the
-   agent is asked to follow, not a fence. OpenCode reads `~/.claude/skills`
-   too, so a skill installed once serves both.
+1. **Skills.** Nothing to install: the project template at
+   `~/Projects/bug-bounty/template` (outside this repo) carries seven Trail of
+   Bits plugins in its `.claude/skills/`, which Claude Code 2.1.157+ loads
+   from there once the folder is trusted, plus its own `validate-finding` and
+   `report-writing` skills. Its README and `THIRD-PARTY.md` say what is in it
+   and how to update it. Do NOT also add `trailofbits/skills` from the
+   marketplace: a marketplace copy outranks the template's, and brings back
+   the pre-approved `Bash` the template's copy removes. Not installed:
+   `shuvonsec/claude-bug-bounty` (now `AwareXone/Agentic-Bug-Hunter`), whose
+   `/spray` credential-attack pipeline and `/autopilot --yolo` rely on scope
+   rules the agent is asked to follow, not a fence; only its report-writing
+   skill was adapted. OpenCode loads the plugins' `SKILL.md` files as plain
+   skills, not their commands, agents or hooks: `insecure-defaults` (commands
+   only) is absent there, and `fp-check`'s skill loads though the template
+   turns it off.
 2. **ZAP MCP.** ZAP → Marketplace → *MCP Integration* → Install; Options → MCP
    Integration → Enable, Generate a key. Then:
    ```
