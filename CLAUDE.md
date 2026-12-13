@@ -190,7 +190,12 @@ host NOT administered by the person using it, NOT yet installed).
   Traceway, neither wantedBy multi-user) and dev-android.nix (android-studio,
   android-tools, jdk21, nix-ld, ANDROID_HOME; the SDK itself is Studio-managed in
   ~/Android/Sdk, NOT androidenv — read-only store SDK can't satisfy a project's
-  compileSdk) — keep ALL off wonudesktop;
+  compileSdk) and dev-security.nix (bug bounty: recon/SAST binaries, burpsuite,
+  seclists, `claude-via` for running Claude Code on OpenRouter/OpenCode models;
+  skills, plugins and MCP registrations are per-user ~/.claude state, NOT
+  declared — a store copy would be read-only to the tool that updates them;
+  API keys live in ~/.config/claude-via/*.token, read at run time, never in
+  the store) — keep ALL off wonudesktop;
   a host's own systemPackages is for that machine alone (laptop:
   keyd; power.nix: powertop/turbostat; wonudesktop: heroic/lutris/protonup-qt).
   Not in nixpkgs -> pkgs/<name>/ + a line in the flake's `ourPackages` overlay.

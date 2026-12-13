@@ -14,6 +14,7 @@ in
     ../../modules/workstation/dev-tools.nix
     ../../modules/workstation/dev-databases.nix
     ../../modules/workstation/dev-android.nix
+    ../../modules/workstation/dev-security.nix
     ../../modules/homelab-client
   ];
 
