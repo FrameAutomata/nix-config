@@ -1,0 +1,10 @@
+# Hosts that are never targets, so curl, wget and the other testing tools may
+# reach them for tooling: downloading wordlists, tools and templates. A "!"
+# entry in scope.txt still wins over this list.
+github.com
+*.github.com
+*.githubusercontent.com
+pypi.org
+files.pythonhosted.org
+registry.npmjs.org
+proxy.golang.org

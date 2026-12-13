@@ -58,6 +58,9 @@ sudo nixos-rebuild switch --rollback             # undo
   (`homelab.services.<name>`); services register their reverse-proxy vhost
   in `homelab.nginx.internal`, whose optional `dashboard` field doubles as
   the Homepage tile registry
+- `templates/bug-bounty/` — the per-program project folder for bug bounty work,
+  copied out once per program; not built or imported by anything — see
+  [Bug bounty](#bug-bounty-the-two-admin-workstations)
 
 ## Household storage & privacy model
 
@@ -1106,18 +1109,22 @@ to on PATH: recon (`subfinder`, `dnsx`, `httpx`, `katana`, `gau`, `ffuf`,
 `jq`, SecLists at `/run/current-system/sw/share/wordlists/seclists`, and
 `claude-via`. ZAP stays in `dev-tools.nix`.
 
-What steers the agent — skills, plugins, MCP registrations, ZAP's add-on — is
-**not declared**: each tool installs and updates its own copy under `~/.claude`
-or `~/.ZAP`, and a store copy would be read-only to it. That half is below.
+What steers the agent comes in two halves. Skills, plugins, permission rules
+and the scope hook live in `templates/bug-bounty/`, which is copied with `cp -r`
+once per program, so each program gets a writable folder of its own. MCP
+registrations, ZAP's add-on and nuclei's templates are **not declared**: each
+tool installs and updates its own copy under `~/.claude`, `~/.ZAP` or
+`~/nuclei-templates`, and a store copy would be read-only to it. That half is
+below.
 
 ### First run — none of this is declarative
 
-1. **Skills.** Nothing to install: the project template at
-   `~/Projects/bug-bounty/template` (outside this repo) carries seven Trail of
-   Bits plugins in its `.claude/skills/`, which Claude Code 2.1.157+ loads
-   from there once the folder is trusted, plus its own `validate-finding` and
-   `report-writing` skills. Its README and `THIRD-PARTY.md` say what is in it
-   and how to update it. Do NOT also add `trailofbits/skills` from the
+1. **Skills.** Nothing to install: `templates/bug-bounty/` carries seven Trail
+   of Bits plugins in its `.claude/skills/`, which Claude Code 2.1.157+ loads
+   from a program's copy once that folder is trusted, plus its own
+   `validate-finding` and `report-writing` skills. Its README says how to start
+   a program; `THIRD-PARTY.md` says what is in it and how to update it. Do NOT
+   also add `trailofbits/skills` from the
    marketplace: a marketplace copy outranks the template's, and brings back
    the pre-approved `Bash` the template's copy removes. Not installed:
    `shuvonsec/claude-bug-bounty` (now `AwareXone/Agentic-Bug-Hunter`), whose
@@ -1148,9 +1155,11 @@ or `~/.ZAP`, and a store copy would be read-only to it. That half is below.
    ```
    then `/mcp` → hackerone → authenticate. Documented for organizations;
    whether a researcher account gets in is unverified.
-5. **Gate active scans.** Many programs restrict automated scanning, so in the
-   hunting project's `.claude/settings.json` put `mcp__zap__zap_start_active_scan`
-   under `permissions.ask` (or `deny`).
+5. **Programs that ban scanning.** The template already asks before anything
+   ZAP starts (`mcp__zap__zap_start_*`), Intruder, and `nuclei`, `ffuf`,
+   `katana`, `arjun`, `httpx` and `trufflehog`. For a program that forbids
+   automated scanning, move those entries from `ask` to `deny` in that
+   program's `.claude/settings.json`.
 6. **nuclei templates.** `nuclei -update-templates` once; nuclei keeps them in
    `~/nuclei-templates` and updates them itself, which is why no store copy is
    installed.
