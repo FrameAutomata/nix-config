@@ -254,6 +254,25 @@ connecting. 26.05 now marks immich-2.7.5 insecure; wheezertbts permits it (the
 version it was already running) until the move to 26.11 / Immich 3.x, which is
 due before 26.05 goes end-of-life.
 
+IPv6 apex record (branch duckdns-ipv6): DEPLOYED 2026-12-13, the AAAA is
+public. duckdns.nix also publishes the server's stable /64 SLAAC address as
+the AAAA, so LAN devices that don't use AdGuard reach Headscale directly. The
+gateway's IPv4 hairpin is refused within 1 ms. From the laptop on Big Sauce
+after deploy, the AAAA answered /version with 0.29.8, while AdGuard still
+answers the apex with the LAN IPv4 and an empty AAAA. Passing ipv6= switches
+off DuckDNS's IPv4 detection, hence the two-call updater. The same change
+limits sshd passwords to LAN IPv4/tailnet/loopback (Match Address, checked
+with sshd -T). Samba is deliberately NOT source-limited: the welcome page's
+smb://<apex> now arrives over the ISP's moving IPv6 prefix. README "IPv6
+record for the apex" step 2 (Let's Encrypt staging over HTTP-01 with the AAAA
+up) PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
+is safe. That pass does NOT show that inbound IPv6 is still blocked: LE
+succeeds either way. Still to verify: step 3 (:22/:445 from outside over
+IPv6; last confirmed blocked 2026-07-27), step 4 (Tailscale on cellular),
+Eli's MacBook logging in at home, and `ip -6 addr` showing the published
+address as mngtmpaddr, not temporary. Rollback needs clear=true (README),
+because reverting the code leaves the AAAA up.
+
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either
 host. Both host closures eval; the laptop's builds. Checked in
