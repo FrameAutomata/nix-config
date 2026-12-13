@@ -254,6 +254,21 @@ connecting. 26.05 now marks immich-2.7.5 insecure; wheezertbts permits it (the
 version it was already running) until the move to 26.11 / Immich 3.x, which is
 due before 26.05 goes end-of-life.
 
+IPv6 apex record (2026-12, branch duckdns-ipv6): WRITTEN, NOT DEPLOYED.
+duckdns.nix also publishes the server's stable /64 SLAAC address as the AAAA,
+so LAN devices that don't use AdGuard reach Headscale directly. The gateway's
+IPv4 hairpin is refused within 1 ms; from the laptop on Big Sauce, the apex
+returned 200 over the server's IPv6 and an internal vhost 403. Passing
+ipv6= switches off DuckDNS's IPv4 detection, hence the two-call updater; its
+branches were run against stubs only, never against DuckDNS. The same change
+limits sshd passwords to LAN IPv4/tailnet/loopback (Match Address, checked
+with sshd -T). Samba is deliberately NOT source-limited: the welcome page's
+smb://<apex> now arrives over the ISP's moving IPv6 prefix. Before the apex
+cert's next renewal (expires 2027-02-15) run README "IPv6 record for the
+apex" step 2: Let's Encrypt falls back to IPv4 only on an IPv6 TIMEOUT, so a
+gateway that refuses inbound IPv6 would break Headscale's renewal. Rollback
+needs clear=true (README), because reverting the code leaves the AAAA up.
+
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either
 host. Both host closures eval; the laptop's builds. Checked in

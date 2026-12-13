@@ -185,6 +185,24 @@ in
     openssh.authorizedKeys.keys = [ (import ../../keys.nix).admin ];
   };
 
+  # Passwords only from the LAN's IPv4, the tailnet and loopback; keys from
+  # anywhere. DuckDNS publishes this box's IPv6 address (duckdns.nix), and
+  # :22 answers on enp3s0 over IPv6 too, so if the gateway ever passes
+  # inbound IPv6 this is what the internet meets. The LAN's own IPv6 is not
+  # listed: it is the ISP's prefix and moves, and the laptop's password
+  # login uses the LAN IPv4 address.
+  services.openssh = {
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+    extraConfig = ''
+      Match Address ${config.homelab.lanCIDR},${config.homelab.tailnetCIDR},${config.homelab.tailnetCIDRv6},127.0.0.1,::1
+        PasswordAuthentication yes
+        KbdInteractiveAuthentication yes
+    '';
+  };
+
   # This-host tooling, not base infrastructure (modules/common stays lean)
   environment.systemPackages = with pkgs; [
     claude-code

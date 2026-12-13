@@ -522,6 +522,84 @@ a machine with no X display die and take the prompt down with them.
   GBM backend, no NVDEC, and its own community calls NVIDIA + GBM + HDR
   unsupported.
 
+## IPv6 record for the apex (`wheezertbts`)
+
+The Spectrum gateway refuses IPv4 hairpin: a LAN device that resolves
+`wheezertbts.duckdns.org` through the gateway's DNS gets the WAN address,
+and the connection is refused at once. That is why `tailscale up` on a
+fresh machine at home could not reach Headscale. The DuckDNS updater
+therefore also publishes this box's own IPv6 address (the stable /64 SLAAC
+one on `enp3s0`). LAN devices hold addresses in the same /64, prefer IPv6,
+and reach the box directly. DuckDNS gives every subdomain the same records.
+
+What changes for whom:
+
+- **On the tailnet / using AdGuard:** nothing. AdGuard's rewrite returns
+  the LAN IPv4 address and an empty AAAA.
+- **At home, not using AdGuard:** the apex (Headscale) and
+  `smb://<baseDomain>` work over IPv6. The internal web vhosts answer
+  **403**, because their allowlist is the LAN's IPv4, the tailnet and
+  loopback, and the LAN's IPv6 prefix belongs to the ISP and moves. Today
+  those connections fail outright, so this is a different error, not a
+  regression.
+- **Away, on an IPv6 network:** clients try the AAAA first, the gateway
+  blocks it, and they fall back to IPv4.
+- **SSH:** passwords are accepted only from the LAN's IPv4, the tailnet and
+  loopback. Keys work from anywhere. Password login from the laptop at
+  `wheezertbts@192.168.1.239` is unchanged.
+
+### After deploying — checks, in order
+
+1. `journalctl -u duckdns -n 12`: the first run makes two calls, and the
+   second reply lists the WAN IPv4 and the server's IPv6. After that, one
+   call with `NOCHANGE`. Then from anywhere,
+   `dig +short AAAA wheezertbts.duckdns.org @1.1.1.1` shows the address and
+   `dig +short A ...` still shows the WAN address.
+2. **Let's Encrypt staging, before the apex cert's next renewal.** The
+   cert expires 2027-02-15 and renews about 30 days before that. Headscale's
+   cert is HTTP-01, and Let's Encrypt connects over IPv6 first when an AAAA
+   exists. It falls back to IPv4 **only when the IPv6 attempt times out**.
+   A gateway that drops inbound IPv6 is fine; one that refuses it fails the
+   renewal. On the server:
+
+   ```bash
+   lego=$(nix build --no-link --print-out-paths nixpkgs#lego)/bin/lego
+   sudo -u acme "$lego" --accept-tos \
+     --server https://acme-staging-v02.api.letsencrypt.org/directory \
+     --path /tmp/lego-staging --domains wheezertbts.duckdns.org \
+     --http --http.webroot /var/lib/acme/acme-challenge run
+   sudo rm -rf /tmp/lego-staging
+   ```
+
+   It writes the challenge where nginx already serves it and touches
+   nothing under `/var/lib/acme/wheezertbts.duckdns.org`. If lego asks for
+   an email, add `--email` with the one in `security.acme.defaults.email`.
+   A certificate at the end means the fallback works. An IPv6 connection
+   error means roll back (below) before the renewal date.
+3. **From outside, on IPv6** (phone hotspot on cellular, from the laptop):
+   `curl -6 -m 10 -sv https://wheezertbts.duckdns.org/ -o /dev/null`
+   should time out (dropped), not be refused. The same check against `:22`
+   and `:445` (`nc -6 -zv -w 5 <address> 22`) re-confirms that the gateway
+   still blocks inbound IPv6. Last confirmed 2026-07-27; the address is in
+   public DNS now.
+4. **A Tailscale client away from home on IPv6** (a phone on cellular):
+   turn Tailscale off and on, and it should reconnect.
+
+### Rolling it back
+
+Reverting the code does not remove the record: DuckDNS documents no way to
+clear the AAAA alone (`clear=true` clears both). So switch to a config
+without the IPv6 half first, then clear, then let the updater put the A
+record back straight away:
+
+```bash
+sudo sh -c '. /run/agenix/duckdns-token && curl -4 -fsS "https://www.duckdns.org/update?domains=wheezertbts&token=$DUCKDNS_TOKEN&clear=true"'
+sudo systemctl start duckdns
+```
+
+Between those two commands the apex has no A record, so do it when nobody
+is mid-login.
+
 ## Credits
 
 Module patterns (wireguard-netns, socket-proxy, the `homelab.services.*`

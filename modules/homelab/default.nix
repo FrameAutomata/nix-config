@@ -89,7 +89,11 @@ in
         blocks inbound. TRIGGER to stop deferring: the Spectrum gateway going
         bridge mode behind our own router (already contemplated in the host's
         AdGuard DHCP note), or inbound IPv6 starting to route. On that day
-        :53 is an open resolver and :445 is SMB on the internet. Cheap interim
+        :53 is an open resolver and :445 is SMB on the internet. Over IPv6
+        the address is already public (duckdns.nix publishes it as the AAAA
+        record), and there it is :445 plus Jellyfin's and Audiobookshelf's
+        direct ports; :53 binds IPv4 only, and sshd accepts only keys from
+        outside the LAN's IPv4 and the tailnet. Cheap interim
         if that lands first, needing no backend switch: per-service source
         limits — samba `hosts allow`, AdGuard's own access list.
 
