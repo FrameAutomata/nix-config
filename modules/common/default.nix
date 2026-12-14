@@ -43,6 +43,12 @@
   # NOTE this means a config importing only this module has a running but
   # unreachable sshd — opening :22 is that config's job.
   services.openssh.enable = true;
+  # Keys only, on every host. A host that needs passwords re-enables them for
+  # chosen sources in a Match block (hosts/wheezertbts).
+  services.openssh.settings = {
+    PasswordAuthentication = false;
+    KbdInteractiveAuthentication = false;
+  };
   # upstream defaults this to true, which would put 22 on the GLOBAL
   # allowedTCPPorts (every interface) behind our back
   services.openssh.openFirewall = false;

@@ -36,10 +36,6 @@ in
   # opened: this is a personal desktop and the tailnet carries household
   # devices. To reach it from the laptop, give the user an
   # openssh.authorizedKeys.keys entry and open :22 on tailscale0 only.
-  services.openssh.settings = {
-    PasswordAuthentication = false;
-    KbdInteractiveAuthentication = false;
-  };
 
   # Pin the apex to the LAN IP. A client not yet on the tailnet cannot use
   # AdGuard's split DNS, so it resolves this to the WAN address and depends on

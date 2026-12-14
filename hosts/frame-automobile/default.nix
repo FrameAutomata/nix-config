@@ -101,10 +101,6 @@ in
   # modules/common runs sshd and leaves reachability to the host. Nothing is
   # opened, and this host roams onto networks the desktop never sees, so
   # nothing should be.
-  services.openssh.settings = {
-    PasswordAuthentication = false;
-    KbdInteractiveAuthentication = false;
-  };
 
   # Pin the apex to the LAN IP. A client not yet on the tailnet cannot use
   # AdGuard's split DNS, so it resolves this to the WAN address and depends on

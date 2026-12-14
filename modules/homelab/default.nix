@@ -92,8 +92,8 @@ in
         :53 is an open resolver and :445 is SMB on the internet. Over IPv6
         the address is already public (duckdns.nix publishes it as the AAAA
         record), and there it is :445 plus Jellyfin's and Audiobookshelf's
-        direct ports; :53 binds IPv4 only, and sshd accepts only keys from
-        outside the LAN's IPv4 and the tailnet. Cheap interim
+        direct ports; :53 binds IPv4 only, and sshd takes passwords only from
+        internalSources, through the host's own Match block. Cheap interim
         if that lands first, needing no backend switch: per-service source
         limits — samba `hosts allow`, AdGuard's own access list.
 
@@ -122,6 +122,18 @@ in
       type = lib.types.str;
       default = "fd7a:115c:a1e0::/48";
       description = "Tailnet IPv6 ULA prefix (headscale assigns dual-stack by default), allowed by internal-vhost access control";
+    };
+    internalSources = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        cfg.lanCIDR
+        cfg.tailnetCIDR
+        cfg.tailnetCIDRv6
+        "127.0.0.1"
+        "::1"
+      ];
+      defaultText = lib.literalExpression ''[ lanCIDR tailnetCIDR tailnetCIDRv6 "127.0.0.1" "::1" ]'';
+      description = "Source addresses treated as internal: the internal vhosts' nginx allowlist, and the sources a host may let log in to sshd with a password";
     };
     duckdnsTokenFile = mkSecretOption {
       secret = "duckdns-token";

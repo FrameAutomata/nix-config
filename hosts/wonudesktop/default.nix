@@ -62,19 +62,14 @@ in
   # Thomas's account, for remote support. It exists because the support path
   # this repo has relied on so far ("walk over to the machine") does not apply
   # to a computer somebody else is using, and because their password is theirs
-  # to change without breaking his access. Key-only: sshd below refuses
-  # passwords, so this account is unreachable except through the admin key in
+  # to change without breaking his access. Key-only: sshd refuses passwords
+  # (modules/common), so this account is unreachable except through the admin key in
   # keys.nix. It still needs a password set once at install, for sudo (README).
   users.users.admin = {
     isNormalUser = true;
     description = "Thomas (remote support)";
     extraGroups = [ "wheel" ];
     openssh.authorizedKeys.keys = [ keys.admin ];
-  };
-
-  services.openssh.settings = {
-    PasswordAuthentication = false;
-    KbdInteractiveAuthentication = false;
   };
 
   # modules/common runs sshd and leaves reachability to the consuming host.
