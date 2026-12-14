@@ -4,11 +4,12 @@ Before any testing, read `program.md` and `scope.txt`. If either is still the
 blank template, stop and ask for the program's rules and scope.
 
 - **Scope.** Test only hosts `scope.txt` puts in scope. A hook
-  (`.claude/hooks/scope-guard`) blocks Burp and ZAP calls and testing-tool URLs
-  aimed anywhere else, and anything aimed at a `!` entry. It cannot see targets
-  read from a file or stdin (`httpx -l hosts.txt`, `subfinder ... | nuclei`),
-  so filter those lists against `scope.txt` yourself first. A block is an
-  answer: never rephrase a command to get past it.
+  (`.claude/hooks/scope-guard`) blocks Burp and ZAP calls and testing-tool
+  targets (URLs, hosts, IP ranges) aimed anywhere else, and any command,
+  fetch or browser call aimed at a `!` entry. It cannot see targets read from
+  a file or stdin (`httpx -l hosts.txt`, `subfinder ... | nuclei`) or held
+  in a script's source, so filter those lists against `scope.txt` yourself
+  first. A block is an answer: never rephrase a command to get past it.
 - **Rate.** Stay under the rate limit in `program.md` and pass it to every tool
   (`-rl`, `-rate`, `-t`). If `program.md` gives none, ask.
 - **Accounts.** Use only the test accounts in `program.md`, created with the

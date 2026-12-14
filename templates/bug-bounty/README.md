@@ -10,10 +10,13 @@ checkout:
   without prompting, asks before scans, crawlers, fuzzers and Intruder, and
   turns off bypass-permissions mode in this project, where it would skip
   those prompts.
-- `.claude/hooks/scope-guard` blocks Burp and ZAP calls, and URLs given to
-  testing tools, that aim outside `scope.txt`. It needs `jq` on PATH
-  (`dev-security.nix`) and fails closed without it. The rules and hook assume
-  the MCP servers are registered as `zap` and `burp`.
+- `.claude/hooks/scope-guard` blocks Burp and ZAP calls, and the URLs, hosts
+  and IP ranges given to testing tools, that aim outside `scope.txt`, and any
+  command, fetch or Playwright/Firefox browser call that names a `!` host. It
+  needs `jq` on PATH (`dev-security.nix`) and fails closed without it. The
+  rules and hook assume the MCP servers are registered as `zap`, `burp`,
+  `playwright` and `firefox`; a browser server under another name is not
+  checked until its prefix is added to the hook's matcher.
 - `.claude/skills/validate-finding` is the proof procedure and
   `.claude/skills/report-writing` drafts the HackerOne report; findings go in
   `findings/`.
