@@ -295,7 +295,8 @@ because reverting the code leaves the AAAA up. With no stable IPv6 address
 the updater never clears the AAAA itself (DuckDNS clears it only together
 with the A record): the second run in a row without one fails the unit once
 for ntfy, and README "If ntfy reports no IPv6" says when to clear it by
-hand. That alert is NOT yet deployed.
+hand. Deployed 2026-12-14 (switched from the #48 branch); the outage path
+itself has only run against stub curl/ip, not a real IPv6 loss.
 
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either
