@@ -590,6 +590,32 @@ What changes for whom:
 4. **A Tailscale client away from home on IPv6** (a phone on cellular):
    turn Tailscale off and on, and it should reconnect.
 
+### If ntfy reports no IPv6
+
+A `wheezertbts: duckdns.service failed` push whose body says "no stable
+global IPv6" means two runs in a row (10 minutes) found no usable IPv6
+address on `enp3s0` while the AAAA kept the old one. It comes once per
+outage, and again after a reboot if the address is still missing. The A
+record keeps updating throughout.
+
+1. On the server: `ip -6 addr show dev enp3s0 scope global`. An ISP or
+   gateway IPv6 outage usually ends by itself, and then nothing needs doing:
+   the next run publishes the address again, or leaves the record if it is
+   unchanged.
+2. If IPv6 is not coming back (turned off on the gateway, a replacement
+   gateway without it), clear the stale record, so Let's Encrypt and IPv6
+   clients stop trying it. With no address the updater refreshes only the A
+   record, so no config change is needed first, unlike the rollback below:
+
+   ```bash
+   sudo sh -c '. /run/agenix/duckdns-token && curl -4 -fsS "https://www.duckdns.org/update?domains=wheezertbts&token=$DUCKDNS_TOKEN&clear=true"'
+   sudo systemctl start duckdns
+   ```
+
+   Between those two commands the apex has no A record, so do it when nobody
+   is mid-login. When an address comes back, the updater publishes the AAAA
+   again by itself.
+
 ### Rolling it back
 
 Reverting the code does not remove the record: DuckDNS documents no way to

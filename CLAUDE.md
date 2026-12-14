@@ -291,7 +291,11 @@ succeeds either way. Still to verify: step 3 (:22/:445 from outside over
 IPv6; last confirmed blocked 2026-07-27), step 4 (Tailscale on cellular),
 Eli's MacBook logging in at home, and `ip -6 addr` showing the published
 address as mngtmpaddr, not temporary. Rollback needs clear=true (README),
-because reverting the code leaves the AAAA up.
+because reverting the code leaves the AAAA up. With no stable IPv6 address
+the updater never clears the AAAA itself (DuckDNS clears it only together
+with the A record): the second run in a row without one fails the unit once
+for ntfy, and README "If ntfy reports no IPv6" says when to clear it by
+hand. That alert is NOT yet deployed.
 
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either

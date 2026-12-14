@@ -36,6 +36,15 @@ in
       # The address is the /64 SLAAC one: generated on this box, so it
       # survives a gateway reset that could reassign the DHCPv6 /128; never
       # temporary (rotates daily) and never a ULA (unroutable off the LAN).
+      #
+      # Without such an address the AAAA is left alone: DuckDNS can clear it
+      # only together with the A record Headscale lives on, so a person
+      # decides. A stale AAAA can fail the apex cert's renewal, or send IPv6
+      # clients to whoever the ISP gives the prefix next, so the second run in
+      # a row without one fails the unit for ntfy. The second, so the first
+      # run after boot never pages; only that one, because the failure hook
+      # pushes on every failed run. The count lives in /run, so a reboot
+      # starts it again.
       script = ''
         update() {
           resp=$(curl -4 -fsS "https://www.duckdns.org/update?domains=${subdomain}&token=$DUCKDNS_TOKEN&verbose=true$1")
@@ -50,10 +59,18 @@ in
 
         ipv6=$(ip -6 -o addr show dev ${config.homelab.lanInterface} scope global -temporary -deprecated -tentative \
           | awk '$4 ~ /\/64$/ && $4 !~ /^f[cd]/ { sub(/\/64$/, "", $4); print $4; exit }')
+        missing="$RUNTIME_DIRECTORY/runs-without-ipv6"
         if [ -z "$ipv6" ]; then
-          echo "no stable global IPv6 on ${config.homelab.lanInterface}; AAAA left as it was"
+          runs=$(($(cat "$missing" 2>/dev/null || echo 0) + 1))
+          echo "$runs" >"$missing"
+          echo "no stable global IPv6 on ${config.homelab.lanInterface} (run $runs in a row); the AAAA still names '$(field 3)'"
+          if [ "$runs" -eq 2 ]; then
+            echo "If IPv6 is not coming back, clear the record: README, \"IPv6 record for the apex\", \"If ntfy reports no IPv6\""
+            exit 1
+          fi
           exit 0
         fi
+        rm -f "$missing"
         [ "$(field 3)" = "$ipv6" ] && exit 0
 
         update "&ip=$ipv4&ipv6=$ipv6"
@@ -62,6 +79,8 @@ in
       serviceConfig = {
         Type = "oneshot";
         EnvironmentFile = config.homelab.duckdnsTokenFile;
+        RuntimeDirectory = "duckdns";
+        RuntimeDirectoryPreserve = "yes";
       };
     };
 
