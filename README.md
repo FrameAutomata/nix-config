@@ -595,9 +595,8 @@ What changes for whom:
 A `wheezertbts: duckdns.service failed` push whose body says "no stable
 global IPv6" means `enp3s0` has had no usable IPv6 address for about 10
 minutes while the AAAA still names the old one. It comes once per outage,
-and again after a reboot if the address is still missing, but never while
-the AAAA is empty, because then nothing is stale. The A record keeps
-updating throughout.
+and again after a reboot if the address is still missing. The A record
+keeps updating throughout.
 
 1. On the server: `ip -6 addr show dev enp3s0 scope global`. An ISP or
    gateway IPv6 outage usually ends by itself, and then nothing needs doing:

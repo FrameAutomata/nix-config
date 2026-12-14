@@ -59,22 +59,18 @@ in
         [ "$(field 1)" = OK ]
         ipv4=$(field 2)
         [ -n "$ipv4" ]
+        aaaa=$(field 3)
 
         ipv6=$(ip -6 -o addr show dev ${config.homelab.lanInterface} scope global -temporary -deprecated -tentative \
           | awk '$4 ~ /\/64$/ && $4 !~ /^f[cd]/ { sub(/\/64$/, "", $4); print $4; exit }')
         since="$RUNTIME_DIRECTORY/ipv6-missing-since"
         paged="$RUNTIME_DIRECTORY/ipv6-missing-paged"
-        if [ -z "$ipv6" ]; then
-          if [ -z "$(field 3)" ]; then
-            rm -f "$since" "$paged"
-            echo "no stable global IPv6 on ${config.homelab.lanInterface}, and no AAAA published"
-            exit 0
-          fi
-          read -r uptime _ </proc/uptime
-          now=''${uptime%.*}
+        if [ -z "$ipv6" ] && [ -n "$aaaa" ]; then
+          IFS=. read -r now _ </proc/uptime
           [ -e "$since" ] || echo "$now" >"$since"
-          gone=$((now - $(cat "$since")))
-          echo "no stable global IPv6 on ${config.homelab.lanInterface} for $gone s; the AAAA still names '$(field 3)'"
+          read -r start <"$since"
+          gone=$((now - start))
+          echo "no stable global IPv6 on ${config.homelab.lanInterface} for $gone s; the AAAA still names '$aaaa'"
           if [ "$gone" -ge 540 ] && [ ! -e "$paged" ]; then
             touch "$paged"
             echo "If IPv6 is not coming back, clear the record: README, \"IPv6 record for the apex\", \"If ntfy reports no IPv6\""
@@ -83,7 +79,8 @@ in
           exit 0
         fi
         rm -f "$since" "$paged"
-        [ "$(field 3)" = "$ipv6" ] && exit 0
+        [ -n "$ipv6" ] || { echo "no stable global IPv6 on ${config.homelab.lanInterface}, and no AAAA published"; exit 0; }
+        [ "$aaaa" = "$ipv6" ] && exit 0
 
         update "&ip=$ipv4&ipv6=$ipv6"
         [ "$(field 1)" = OK ] && [ "$(field 2)" = "$ipv4" ] && [ "$(field 3)" = "$ipv6" ]
