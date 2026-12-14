@@ -11,8 +11,6 @@
 # of them would be read-only to the tool that is meant to update it. This layer
 # is only the half that has to be on PATH, so a skill calling `subfinder` finds
 # the same binary on both machines.
-#
-# ZAP itself stays in dev-tools.nix, where it already was.
 { pkgs, ... }:
 
 let
@@ -105,6 +103,7 @@ in
     # request; PortSwigger's MCP extension can, and it loads without a
     # Professional licence.
     burpsuite
+    zap
 
     jq
     claudeVia

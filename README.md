@@ -1106,8 +1106,8 @@ claude'`). Anything that works in a terminal works there with no further setup.
 to on PATH: recon (`subfinder`, `dnsx`, `httpx`, `katana`, `gau`, `ffuf`,
 `arjun`, `nuclei`, `interactsh-client`), source review (`semgrep`, `codeql`,
 `trufflehog`, `gitleaks`), Burp Suite (Community unless you hold a licence),
-`jq`, SecLists at `/run/current-system/sw/share/wordlists/seclists`, and
-`claude-via`. ZAP stays in `dev-tools.nix`.
+`jq`, SecLists at `/run/current-system/sw/share/wordlists/seclists`, ZAP
+and `claude-via`.
 
 What steers the agent comes in two halves. Skills, plugins, permission rules
 and the scope hook live in `templates/bug-bounty/`, which is copied with `cp -r`
