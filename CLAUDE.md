@@ -279,11 +279,13 @@ limits sshd passwords to LAN IPv4/tailnet/loopback (Match Address, checked
 with sshd -T). sshd -T cannot see PAM: nixpkgs builds sshd's PAM stack from
 the GLOBAL PasswordAuthentication, so #42 shipped it pam_deny-only and every
 password failed from everywhere (found 2026-12-13, laptop over the tailnet).
-The fix forces security.pam.services.sshd.unixAuth; NOT yet deployed. After
-any sshd auth change, test a real password login, not only sshd -T. Samba is deliberately NOT source-limited: the welcome page's
-smb://<apex> now arrives over the ISP's moving IPv6 prefix. README "IPv6
-record for the apex" step 2 (Let's Encrypt staging over HTTP-01 with the AAAA
-up) PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
+The fix forces security.pam.services.sshd.unixAuth; a password login from
+the laptop over the tailnet worked with it, and the server is switched to it
+(2026-12-13). After any sshd auth change, test a real password login, not
+only sshd -T. Samba is deliberately NOT source-limited: the welcome page's
+smb://<apex> now arrives over the ISP's moving IPv6 prefix. README "IPv6 record for
+the apex" step 2 (Let's Encrypt staging over HTTP-01 with the AAAA up)
+PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
 is safe. That pass does NOT show that inbound IPv6 is still blocked: LE
 succeeds either way. Still to verify: step 3 (:22/:445 from outside over
 IPv6; last confirmed blocked 2026-07-27), step 4 (Tailscale on cellular),
