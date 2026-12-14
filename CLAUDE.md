@@ -296,9 +296,11 @@ Rollback needs clear=true (README), because reverting the code leaves the
 AAAA up. With no stable IPv6 address the updater never clears the AAAA
 itself (DuckDNS clears it only together with the A record): it pages once
 instead (duckdns.nix says when, and why it times on /proc/uptime), and
-README "If ntfy reports no IPv6" says when to clear it by hand. The server
-runs it as switched 2026-12-14, before a cleanup of the script that is NOT
-yet deployed.
+README "If ntfy reports no IPv6" says when to clear it by hand. DuckDNS's
+update reply never carries the stored AAAA (its IPv6 line echoes the
+request, blank without ipv6=), so the alert reads the record from
+DuckDNS's nameservers. What the server runs since 2026-12-14 still reads the
+reply, so it would not page; this version is NOT yet deployed.
 
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either

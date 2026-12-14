@@ -555,9 +555,12 @@ What changes for whom:
 
 ### After deploying — checks, in order
 
-1. `journalctl -u duckdns -n 12`: the first run makes two calls, and the
-   second reply lists the WAN IPv4 and the server's IPv6. After that, one
-   call with `NOCHANGE`. Then from anywhere,
+1. `journalctl -u duckdns -n 12`: every run with an IPv6 address makes two
+   calls (a run without one makes one, then looks up the AAAA). The first reply
+   shows `OK`, the WAN IPv4 and a status (its IPv6 line is blank, and the
+   journal drops blank lines); the second lists the WAN IPv4 and the
+   server's IPv6, with `UPDATED` the first time and `NOCHANGE` after. Then
+   from anywhere,
    `dig +short AAAA wheezertbts.duckdns.org @1.1.1.1` shows the address and
    `dig +short A ...` still shows the WAN address.
 2. **Let's Encrypt staging, before the apex cert's next renewal.** The
@@ -593,8 +596,9 @@ What changes for whom:
 ### If ntfy reports no IPv6
 
 A `wheezertbts: duckdns.service failed` push whose body says "no stable
-global IPv6" means `enp3s0` has had no usable IPv6 address for about 10
-minutes while the AAAA still names the old one. It comes once per outage,
+global IPv6" means `enp3s0` has had no usable IPv6 address for 10 to 15
+minutes (the updater notices within 5, then waits 10) while the AAAA
+still names the old one. It comes once per outage,
 and again after a reboot if the address is still missing. The A record
 keeps updating throughout.
 
