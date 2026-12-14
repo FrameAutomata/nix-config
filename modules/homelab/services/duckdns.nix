@@ -67,10 +67,10 @@ in
         paged="$RUNTIME_DIRECTORY/ipv6-missing-paged"
         if [ -z "$ipv6" ] && [ -n "$aaaa" ]; then
           IFS=. read -r now _ </proc/uptime
-          [ -e "$since" ] || echo "$now" >"$since"
+          [ -s "$since" ] || echo "$now" >"$since"
           read -r start <"$since"
           gone=$((now - start))
-          echo "no stable global IPv6 on ${config.homelab.lanInterface} for $gone s; the AAAA still names '$aaaa'"
+          echo "no stable global IPv6 on ${config.homelab.lanInterface} for at least $gone s; the AAAA still names '$aaaa'"
           if [ "$gone" -ge 540 ] && [ ! -e "$paged" ]; then
             touch "$paged"
             echo "If IPv6 is not coming back, clear the record: README, \"IPv6 record for the apex\", \"If ntfy reports no IPv6\""
