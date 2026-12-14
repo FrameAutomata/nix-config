@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   site = import ../../site.nix;
@@ -191,17 +196,16 @@ in
   # inbound IPv6 this is what the internet meets. The LAN's own IPv6 is not
   # listed: it is the ISP's prefix and moves, and the laptop's password
   # login uses the LAN IPv4 address.
-  services.openssh = {
-    settings = {
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-    };
-    extraConfig = ''
-      Match Address ${config.homelab.lanCIDR},${config.homelab.tailnetCIDR},${config.homelab.tailnetCIDRv6},127.0.0.1,::1
-        PasswordAuthentication yes
-        KbdInteractiveAuthentication yes
-    '';
-  };
+  services.openssh.extraConfig = ''
+    Match Address ${lib.concatStringsSep "," config.homelab.internalSources}
+      PasswordAuthentication yes
+      KbdInteractiveAuthentication yes
+  '';
+  # nixpkgs builds sshd's PAM auth stack from the GLOBAL PasswordAuthentication
+  # (false, modules/common), so that stack is pam_deny alone and the Match
+  # block above offers a password nothing can satisfy. sshd still decides who
+  # is offered one; this only lets the password it offers be checked.
+  security.pam.services.sshd.unixAuth = lib.mkForce true;
 
   # This-host tooling, not base infrastructure (modules/common stays lean)
   environment.systemPackages = with pkgs; [

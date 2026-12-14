@@ -159,14 +159,8 @@ in
             # body-size override (null => "" => unchanged output)
             extraConfig =
               lib.optionalString (vh.clientMaxBodySize != null) "client_max_body_size ${vh.clientMaxBodySize};\n"
-              + ''
-                allow ${homelab.lanCIDR};
-                allow ${homelab.tailnetCIDR};
-                allow ${homelab.tailnetCIDRv6};
-                allow 127.0.0.1;
-                allow ::1;
-                deny all;
-              '';
+              + lib.concatMapStrings (s: "allow ${s};\n") homelab.internalSources
+              + "deny all;\n";
           }
         ) cfg.internal
         // {

@@ -190,7 +190,7 @@ host NOT administered by the person using it, NOT yet installed).
   Traceway, neither wantedBy multi-user) and dev-android.nix (android-studio,
   android-tools, jdk21, nix-ld, ANDROID_HOME; the SDK itself is Studio-managed in
   ~/Android/Sdk, NOT androidenv — read-only store SDK can't satisfy a project's
-  compileSdk) and dev-security.nix (bug bounty: recon/SAST binaries, burpsuite,
+  compileSdk) and dev-security.nix (bug bounty: recon/SAST binaries, burpsuite, zap,
   seclists, `claude-via` for running Claude Code on OpenRouter/OpenCode models;
   skills and plugins ride templates/bug-bounty/; MCP registrations are
   per-user ~/.claude state, NOT declared — a store copy would be read-only to
@@ -276,10 +276,16 @@ after deploy, the AAAA answered /version with 0.29.8, while AdGuard still
 answers the apex with the LAN IPv4 and an empty AAAA. Passing ipv6= switches
 off DuckDNS's IPv4 detection, hence the two-call updater. The same change
 limits sshd passwords to LAN IPv4/tailnet/loopback (Match Address, checked
-with sshd -T). Samba is deliberately NOT source-limited: the welcome page's
-smb://<apex> now arrives over the ISP's moving IPv6 prefix. README "IPv6
-record for the apex" step 2 (Let's Encrypt staging over HTTP-01 with the AAAA
-up) PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
+with sshd -T). sshd -T cannot see PAM: nixpkgs builds sshd's PAM stack from
+the GLOBAL PasswordAuthentication, so #42 shipped it pam_deny-only and every
+password failed from everywhere (found 2026-12-13, laptop over the tailnet).
+The fix forces security.pam.services.sshd.unixAuth; a password login from
+the laptop over the tailnet worked with it, and the server is switched to it
+(2026-12-13). After any sshd auth change, test a real password login, not
+only sshd -T. Samba is deliberately NOT source-limited: the welcome page's
+smb://<apex> now arrives over the ISP's moving IPv6 prefix. README "IPv6 record for
+the apex" step 2 (Let's Encrypt staging over HTTP-01 with the AAAA up)
+PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
 is safe. That pass does NOT show that inbound IPv6 is still blocked: LE
 succeeds either way. Still to verify: step 3 (:22/:445 from outside over
 IPv6; last confirmed blocked 2026-07-27), step 4 (Tailscale on cellular),
