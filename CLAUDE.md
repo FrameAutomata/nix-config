@@ -298,8 +298,8 @@ itself (DuckDNS clears it only together with the A record): after about 10
 minutes without one, timed on /proc/uptime because the clock jumps after a
 power cut, it fails the unit once for ntfy, and never while the AAAA is
 empty. README "If ntfy reports no IPv6" says when to clear it by hand. The
-server runs #48's first version (pages on the second run, and again after
-every reboot even once cleared); this one is NOT yet deployed.
+server runs it: switched 2026-12-14, and its /run/current-system
+(xgzdsngpy208...) is the closure this commit evaluates to.
 
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either
