@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# PreToolUse guard for a bug bounty project. Testing traffic (Burp and ZAP MCP
-# calls, and URLs handed to the testing tools in testing_re) must go to a host
-# that scope.txt puts in scope, and nothing may touch a host it marks with "!".
+# PreToolUse guard for a bug bounty project. Testing traffic must go to a host
+# that scope.txt puts in scope: Burp and ZAP MCP calls, the URLs and bare hosts
+# handed to the tools in fetch_re and scanner_re, and the URLs written into an
+# interpreter call (runner_re). Nothing may touch a host scope.txt marks with
+# "!": no URL in any command, WebFetch, Monitor or browser call may name one.
 # Exit 2 blocks the call and shows Claude the reason; exit 0 hands the call
 # back to the normal permission rules.
 #
 # It sees only what is written in the tool call. Targets a command reads from a
-# file or stdin (`httpx -l hosts.txt`, `subfinder ... | httpx`) are invisible
-# here, which is why those tools are on "ask" in settings.json.
+# file or stdin (`httpx -l hosts.txt`, `subfinder ... | httpx`), or that a
+# script holds in its own source, are invisible here, which is why those tools
+# are on "ask" in settings.json. Names are never resolved, so a hostname that
+# points into a "!" range is not caught.
 #
 # Every failure blocks: Claude Code lets a call through when a hook exits with
 # anything other than 2, so an unhandled error here would fail open.
@@ -25,7 +29,30 @@ project="${CLAUDE_PROJECT_DIR:-$PWD}"
 scope_file="$project/scope.txt"
 non_target_file="$project/.claude/hooks/non-target-hosts.txt"
 
-testing_re='(^|[[:space:];&|(`/])(curl|wget|http|https|xh|httpx|nuclei|ffuf|katana|arjun|dalfox|sqlmap|feroxbuster|gobuster|wfuzz|nikto)([[:space:]]|$)'
+# Fetchers may also reach the non-target hosts, to download tools; scanners
+# may not.
+fetch_re='(^|[[:space:];&|(`/])(curl|wget|wget2|aria2c|http|https|xh)([[:space:]]|$)'
+scanner_re='(^|[[:space:];&|(`/])(httpx|nuclei|ffuf|katana|arjun|dalfox|sqlmap|feroxbuster|gobuster|wfuzz|nikto|nmap|masscan|naabu|nc|ncat|netcat|telnet)([[:space:]]|$)'
+runner_re='(^|[[:space:];&|(`/])(python[0-9.]*|node|deno|bun|ruby|perl|php)([[:space:]]|$)'
+
+url_re='[A-Za-z][A-Za-z0-9+.-]*://[^][:space:]"'"'"'<>`|;&()]+'
+# Option values that are not destinations: an Origin or Referer URL is not
+# where the request goes. The short forms mean other things to some scanners
+# (nmap -A takes no value), so they are dropped for fetchers only.
+value_re='(^|[[:space:]])(-H|--header|--user-agent|--cookie|--referer|--form|--form-string)([[:space:]]+|=)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]]+)'
+fetch_value_re='(^|[[:space:]])(-A|-b|-e|-F)([[:space:]]+|=)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]]+)'
+quote_chars='["'"'"'\\]'
+stage_breaks='[;&|]'
+separators='[()<>{}`,]'
+
+host_re='^(\[[0-9a-f:.]+\]|([0-9]{1,3}\.){3}[0-9]{1,3}|([a-z0-9_]([a-z0-9_-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(:[0-9]+)?([/?#].*)?$'
+v6_re='^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$'
+range_re='^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$'
+v6range_re='^\[?[0-9a-f]*:[0-9a-f:]*\]?/[0-9]{1,3}$'
+ipv4_re='^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$'
+# File names, not hosts. sh, py, md and zip are TLDs too: a bare target under
+# one of them goes unchecked, though written as a URL it is checked.
+file_ext='txt|json|jsonl|html?|xml|ya?ml|csv|tsv|log|md|out|sarif|conf|cfg|ini|toml|lst|list|gz|tgz|zip|tar|bz2|xz|pem|key|crt|cer|der|p12|pfx|sh|py|js|mjs|ts|rb|php|jar|sql|db|sqlite|req|har|bak|tmp|bin|png|jpe?g|gif|svg|pdf|nse|lua|exe|dll|enc|sig|asc'
 
 # Sets REPLY instead of printing: this runs once per scope entry on every tool
 # call, and a $(...) around it would fork each time.
@@ -37,26 +64,61 @@ normalize() {
   if [[ $h == \[* ]]; then
     h="${h#\[}"
     h="${h%%]*}"
-  else
+  elif [[ $h != *:*:* ]]; then
     h="${h%%:*}"
   fi
   REPLY="${h%.}"
 }
 
+# Sets REPLY to the IPv4 address $1 as a number; fails when $1 is not one.
+ip4() {
+  [[ $1 =~ $ipv4_re ]] || return 1
+  REPLY=$(((10#${BASH_REMATCH[1]} << 24) | (10#${BASH_REMATCH[2]} << 16) | (10#${BASH_REMATCH[3]} << 8) | 10#${BASH_REMATCH[4]}))
+}
+
+int2ip() {
+  REPLY="$(($1 >> 24 & 255)).$(($1 >> 16 & 255)).$(($1 >> 8 & 255)).$(($1 & 255))"
+}
+
+# True when the IPv4 address $1 lies in the range $2 (a.b.c.d/n).
+in_range() {
+  local addr bits=${2#*/}
+  ip4 "$1" || return 1
+  addr=$REPLY
+  ip4 "${2%/*}" || return 1
+  ((((addr ^ REPLY) >> (32 - bits)) == 0))
+}
+
+# Loopback is this machine, where Burp's and ZAP's proxies listen; it is never
+# a program's asset.
+is_loopback() {
+  [[ $1 == localhost || $1 == ::1 ]] && return 0
+  ip4 "$1" && ((REPLY >> 24 == 127))
+}
+
+unsupported=()
+
 # Entries of file $1 go to array $2, and its "!" entries to array $3.
 load() {
   local -n plain=$2 negated=$3
-  local line
+  local line entry
   [[ -r $1 ]] || return 0
   while IFS= read -r line || [[ -n $line ]]; do
     line="${line%%#*}"
     line="${line//[[:space:]]/}"
     [[ -n $line ]] || continue
+    entry=${line#!}
+    if [[ $entry =~ $range_re ]]; then
+      REPLY=$entry
+    elif [[ ${entry,,} =~ $v6range_re ]]; then
+      unsupported+=("$line")
+      continue
+    else
+      normalize "$entry"
+    fi
     if [[ $line == '!'* ]]; then
-      normalize "${line#!}"
       negated+=("$REPLY")
     else
-      normalize "$line"
       plain+=("$REPLY")
     fi
   done <"$1"
@@ -69,6 +131,7 @@ matches_any() {
     case $p in
       '*') return 0 ;;
       '*.'*) [[ $host == *."${p#\*.}" ]] && return 0 ;;
+      */*) in_range "$host" "$p" && return 0 ;;
       *) [[ $host == "$p" ]] && return 0 ;;
     esac
   done
@@ -85,6 +148,7 @@ load_scope() {
   load "$scope_file" in_scope out_of_scope
   load "$non_target_file" non_target non_target_ignored
   scope_loaded=1
+  ((${#unsupported[@]} == 0)) || block "the scope files hold an IPv6 range (${unsupported[0]}), which this guard cannot match. List the program's IPv6 addresses one per line instead."
 }
 
 check_excluded() {
@@ -95,27 +159,99 @@ check_excluded() {
   fi
 }
 
-# $3 = 1 lets the non-target list through too: tooling downloads from GitHub
-# and package registries made with curl or wget, which are never targets.
+# $3 = 1 lets the non-target list through too: tool downloads, which only a
+# fetcher makes.
 check_testing() {
   ((scope_loaded)) || load_scope
   normalize "$1"
   local host=$REPLY
   [[ -n $host ]] || block "$2: no target host in the call; failing closed"
   check_excluded "$1" "$2"
-  if matches_any "$host" "${in_scope[@]}"; then
+  if is_loopback "$host" || matches_any "$host" "${in_scope[@]}"; then
     return 0
   fi
-  if [[ ${3:-0} == 1 ]] && matches_any "$host" "${non_target[@]}"; then
-    return 0
+  if matches_any "$host" "${non_target[@]}"; then
+    [[ ${3:-0} == 1 ]] && return 0
+    block "$2: $host is a tool-download host, which only curl, wget and the other fetchers may reach. Run the download as a command of its own."
   fi
   ((${#in_scope[@]})) || block "$2: scope.txt has no in-scope entries yet. Ask the user for the program's scope before sending any traffic."
   block "$2: $host is not in scope.txt. If the program's scope covers it, the user adds it there; otherwise leave it alone."
 }
 
+# A whole IPv4 range ($1, a.b.c.d/n) as a target: no "!" entry may lie inside
+# it, and both of its ends must be in scope.
+check_range() {
+  ((scope_loaded)) || load_scope
+  local size=$((1 << (32 - ${1#*/}))) first p
+  ip4 "${1%/*}" || block "$2: $1 is not an IPv4 range; failing closed"
+  first=$((REPLY & ~(size - 1)))
+  for p in "${out_of_scope[@]}"; do
+    if in_range "${p%/*}" "$1"; then
+      block "$2: $p, inside $1, is marked out of scope in scope.txt. Leave it out of the range, and do not rephrase the call to get past this check."
+    fi
+  done
+  int2ip "$first"
+  check_testing "$REPLY" "$2" "$3"
+  int2ip "$((first + size - 1))"
+  check_testing "$REPLY" "$2" "$3"
+}
+
+# $1 = a shell command, $2 = the tool that runs it.
+check_command() {
+  local cmd=$1 plain rest stage t u fetcher=0 scanner=0 runner=0 allow_nt=1
+  local -a urls=() stages=() toks=()
+  plain=${cmd//$quote_chars/}
+  if [[ $plain =~ $fetch_re ]]; then fetcher=1; fi
+  if [[ $plain =~ $scanner_re ]]; then scanner=1 allow_nt=0; fi
+  if [[ $plain =~ $runner_re ]]; then runner=1; fi
+
+  [[ $cmd != *://* ]] || mapfile -t urls < <(grep -oE "$url_re" <<<"$cmd" || true)
+  for u in "${urls[@]}"; do
+    check_excluded "$u" "$2"
+  done
+  ((fetcher || scanner || runner)) || return 0
+
+  rest=$cmd
+  while [[ $rest =~ $value_re ]]; do rest=${rest/"${BASH_REMATCH[0]}"/ }; done
+  if ((fetcher && !scanner)); then
+    while [[ $rest =~ $fetch_value_re ]]; do rest=${rest/"${BASH_REMATCH[0]}"/ }; done
+  fi
+  urls=()
+  [[ $rest != *://* ]] || mapfile -t urls < <(grep -oE "$url_re" <<<"$rest" || true)
+  for u in "${urls[@]}"; do
+    check_testing "$u" "$2" "$allow_nt"
+  done
+  ((fetcher || scanner)) || return 0
+
+  # Bare hosts are read only from the pipeline stages that run a fetcher or a
+  # scanner: in `subfinder -d target.com | httpx`, target.com is subfinder's.
+  rest=${rest//$quote_chars/}
+  mapfile -t stages <<<"${rest//$stage_breaks/$'\n'}"
+  for stage in "${stages[@]}"; do
+    [[ $stage =~ $fetch_re || $stage =~ $scanner_re ]] || continue
+    read -rd '' -a toks <<<"${stage//$separators/ }" || true
+    for t in "${toks[@]}"; do
+      t=${t,,}
+      [[ $t != -*=* ]] || t=${t#*=}
+      if [[ $t == *://* ]]; then
+        continue
+      elif [[ $t =~ $range_re ]]; then
+        check_range "$t" "$2" "$allow_nt"
+      elif [[ $t =~ $v6range_re ]]; then
+        block "$2: $t is an IPv6 range, which this guard cannot check. Name the in-scope addresses one by one."
+      elif [[ $t =~ $host_re ]]; then
+        normalize "$t"
+        [[ ${REPLY##*.} =~ ^($file_ext)$ ]] || check_testing "$t" "$2" "$allow_nt"
+      elif [[ $t =~ $v6_re && ($t == *::* || $t == *:*:*:*:*:*:*:*) ]]; then
+        check_testing "$t" "$2" "$allow_nt"
+      fi
+    done
+  done
+}
+
 input="$(cat)"
 tool="$(jq -r '.tool_name // empty' <<<"$input")"
-arg() { jq -r --arg k "$1" '.tool_input[$k] // empty' <<<"$input"; }
+arg() { jq -r ".tool_input.$1 // empty" <<<"$input"; }
 
 case $tool in
   mcp__burp__*)
@@ -134,8 +270,9 @@ case $tool in
   mcp__zap__zap_start_*)
     target="$(arg target)"
     [[ -n $target ]] || block "$tool: no target in the call; failing closed"
-    # A bare context name was checked when zap_create_context made it.
-    if [[ $target == *://* || $target == *.* ]]; then
+    # A bare name is taken for a context, checked when zap_create_context made
+    # it. A context made in ZAP's own window never was.
+    if [[ $target == *[.:]* || $target == localhost ]]; then
       check_testing "$target" "$tool"
     fi
     ;;
@@ -146,29 +283,22 @@ case $tool in
     ;;
 
   Bash)
-    cmd="$(arg command)"
-    testing=0
-    [[ $cmd =~ $testing_re ]] && testing=1
+    check_command "$(arg command)" "Bash"
+    ;;
 
-    urls=()
-    [[ $cmd != *://* ]] || mapfile -t urls < <(grep -oE '[A-Za-z][A-Za-z0-9+.-]*://[^][:space:]"'"'"'<>`|;&()]+' <<<"$cmd" || true)
+  Monitor)
+    url="$(arg ws.url)"
+    [[ -z $url ]] || check_excluded "$url" "Monitor"
+    check_command "$(arg command)" "Monitor"
+    ;;
+
+  # Browsing is checked like WebFetch. Every string in the call is searched,
+  # so a URL inside JavaScript the browser runs counts too.
+  mcp__playwright__* | mcp__firefox__*)
+    mapfile -t urls < <(jq -r '.tool_input | .. | strings' <<<"$input" | grep -oE "$url_re" || true)
     for u in "${urls[@]}"; do
-      if ((testing)); then
-        check_testing "$u" "Bash" 1
-      else
-        check_excluded "$u" "Bash"
-      fi
+      check_excluded "$u" "$tool"
     done
-
-    # nuclei, httpx and katana also take a bare host after -u/-target. A value
-    # with no dot is skipped: for curl, -u is user:password, not a target.
-    if ((testing)); then
-      mapfile -t flagged < <(grep -oE '(^|[[:space:]])(-u|--url|-target|--target|-host)[[:space:]=]+[^[:space:]"'"'"']+' <<<"$cmd" |
-        sed -E 's/^[[:space:]]*[^[:space:]=]+[[:space:]=]+//' || true)
-      for f in "${flagged[@]}"; do
-        [[ $f == *.* ]] && check_testing "$f" "Bash" 1
-      done
-    fi
     ;;
 esac
 

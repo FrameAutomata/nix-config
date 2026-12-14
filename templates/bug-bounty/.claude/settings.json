@@ -34,7 +34,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(Bash|WebFetch|mcp__burp__.*|mcp__zap__.*)$",
+        "matcher": "^(Bash|Monitor|WebFetch|mcp__burp__.*|mcp__zap__.*|mcp__playwright__.*|mcp__firefox__.*)$",
         "hooks": [
           {
             "type": "command",
