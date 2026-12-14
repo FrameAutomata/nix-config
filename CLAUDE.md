@@ -289,13 +289,17 @@ PASSED on the server, so the apex cert's renewal (it expires 2027-02-15)
 is safe. That pass does NOT show that inbound IPv6 is still blocked: LE
 succeeds either way. Still to verify: step 3 (:22/:445 from outside over
 IPv6; last confirmed blocked 2026-07-27), step 4 (Tailscale on cellular),
-Eli's MacBook logging in at home, and `ip -6 addr` showing the published
-address as mngtmpaddr, not temporary. Rollback needs clear=true (README),
-because reverting the code leaves the AAAA up. With no stable IPv6 address
-the updater never clears the AAAA itself (DuckDNS clears it only together
-with the A record): the second run in a row without one fails the unit once
-for ntfy, and README "If ntfy reports no IPv6" says when to clear it by
-hand. That alert is NOT yet deployed.
+Eli's MacBook logging in at home, `ip -6 addr` showing the published
+address as mngtmpaddr, not temporary, and a real IPv6 loss paging once (the
+alert below has only run against stub curl/ip).
+Rollback needs clear=true (README), because reverting the code leaves the
+AAAA up. With no stable IPv6 address the updater never clears the AAAA
+itself (DuckDNS clears it only together with the A record): after about 10
+minutes without one, timed on /proc/uptime because the clock jumps after a
+power cut, it fails the unit once for ntfy, and never while the AAAA is
+empty. README "If ntfy reports no IPv6" says when to clear it by hand. The
+server runs #48's first version (pages on the second run, and again after
+every reboot even once cleared); this one is NOT yet deployed.
 
 Android dev layer (modules/workstation/dev-android.nix, imported by
 frame-automata and frame-automobile): written and built, NOT switched on either

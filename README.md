@@ -593,10 +593,11 @@ What changes for whom:
 ### If ntfy reports no IPv6
 
 A `wheezertbts: duckdns.service failed` push whose body says "no stable
-global IPv6" means two runs in a row (10 minutes) found no usable IPv6
-address on `enp3s0` while the AAAA kept the old one. It comes once per
-outage, and again after a reboot if the address is still missing. The A
-record keeps updating throughout.
+global IPv6" means `enp3s0` has had no usable IPv6 address for about 10
+minutes while the AAAA still names the old one. It comes once per outage,
+and again after a reboot if the address is still missing, but never while
+the AAAA is empty, because then nothing is stale. The A record keeps
+updating throughout.
 
 1. On the server: `ip -6 addr show dev enp3s0 scope global`. An ISP or
    gateway IPv6 outage usually ends by itself, and then nothing needs doing:
@@ -613,8 +614,8 @@ record keeps updating throughout.
    ```
 
    Between those two commands the apex has no A record, so do it when nobody
-   is mid-login. When an address comes back, the updater publishes the AAAA
-   again by itself.
+   is mid-login. With the AAAA empty the alert stays quiet, and when an
+   address comes back the updater publishes the AAAA again by itself.
 
 ### Rolling it back
 

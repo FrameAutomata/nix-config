@@ -40,11 +40,14 @@ in
       # Without such an address the AAAA is left alone: DuckDNS can clear it
       # only together with the A record Headscale lives on, so a person
       # decides. A stale AAAA can fail the apex cert's renewal, or send IPv6
-      # clients to whoever the ISP gives the prefix next, so the second run in
-      # a row without one fails the unit for ntfy. The second, so the first
-      # run after boot never pages; only that one, because the failure hook
-      # pushes on every failed run. The count lives in /run, so a reboot
-      # starts it again.
+      # clients to whoever the ISP gives the prefix next, so once the address
+      # has been gone about 10 minutes one run fails the unit for ntfy: once,
+      # because the failure hook pushes on every failed run. Nothing pages
+      # while the AAAA is empty (cleared by hand, or never set), since then
+      # nothing is stale. Time comes from /proc/uptime, not the clock, which
+      # jumps years on this box after a power cut; 540 s, so the third
+      # 5-minute run is never a second short. The markers live in /run, so a
+      # reboot starts the wait again.
       script = ''
         update() {
           resp=$(curl -4 -fsS "https://www.duckdns.org/update?domains=${subdomain}&token=$DUCKDNS_TOKEN&verbose=true$1")
@@ -59,18 +62,27 @@ in
 
         ipv6=$(ip -6 -o addr show dev ${config.homelab.lanInterface} scope global -temporary -deprecated -tentative \
           | awk '$4 ~ /\/64$/ && $4 !~ /^f[cd]/ { sub(/\/64$/, "", $4); print $4; exit }')
-        missing="$RUNTIME_DIRECTORY/runs-without-ipv6"
+        since="$RUNTIME_DIRECTORY/ipv6-missing-since"
+        paged="$RUNTIME_DIRECTORY/ipv6-missing-paged"
         if [ -z "$ipv6" ]; then
-          runs=$(($(cat "$missing" 2>/dev/null || echo 0) + 1))
-          echo "$runs" >"$missing"
-          echo "no stable global IPv6 on ${config.homelab.lanInterface} (run $runs in a row); the AAAA still names '$(field 3)'"
-          if [ "$runs" -eq 2 ]; then
+          if [ -z "$(field 3)" ]; then
+            rm -f "$since" "$paged"
+            echo "no stable global IPv6 on ${config.homelab.lanInterface}, and no AAAA published"
+            exit 0
+          fi
+          read -r uptime _ </proc/uptime
+          now=''${uptime%.*}
+          [ -e "$since" ] || echo "$now" >"$since"
+          gone=$((now - $(cat "$since")))
+          echo "no stable global IPv6 on ${config.homelab.lanInterface} for $gone s; the AAAA still names '$(field 3)'"
+          if [ "$gone" -ge 540 ] && [ ! -e "$paged" ]; then
+            touch "$paged"
             echo "If IPv6 is not coming back, clear the record: README, \"IPv6 record for the apex\", \"If ntfy reports no IPv6\""
             exit 1
           fi
           exit 0
         fi
-        rm -f "$missing"
+        rm -f "$since" "$paged"
         [ "$(field 3)" = "$ipv6" ] && exit 0
 
         update "&ip=$ipv4&ipv6=$ipv6"
