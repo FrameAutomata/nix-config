@@ -2,7 +2,12 @@
 #   example.com                    that host only
 #   *.example.com                  any subdomain, not example.com itself
 #   https://app.example.com/api    URLs work too; only the host is used
+#   203.0.113.0/24                 an IPv4 range (IPv6 ranges are refused:
+#                                  list those addresses one per line)
 #   !admin.example.com             out of scope; wins over every other line
+#   !203.0.113.128/25              an excluded range; names are never
+#                                  resolved, so it cannot catch a hostname
+#                                  that points into it
 #   *                              any host (for "any asset of X" programs)
 # While this file has no in-scope entry, the scope guard blocks all testing
 # traffic.
