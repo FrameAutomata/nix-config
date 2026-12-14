@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   site = import ../../site.nix;
@@ -202,6 +207,11 @@ in
         KbdInteractiveAuthentication yes
     '';
   };
+  # nixpkgs builds sshd's PAM auth stack from the GLOBAL PasswordAuthentication,
+  # so with it false that stack is pam_deny alone and the Match block above
+  # offers a password nothing can satisfy. sshd still decides who is offered
+  # one; this only lets the password it offers be checked.
+  security.pam.services.sshd.unixAuth = lib.mkForce true;
 
   # This-host tooling, not base infrastructure (modules/common stays lean)
   environment.systemPackages = with pkgs; [
