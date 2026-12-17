@@ -12,7 +12,10 @@
   # Audio is modules/common/audio.nix rather than inline: the server's TV seat
   # (hosts/wheezertbts/tv.nix) wants the same PipeWire stack and none of the
   # rest of this file.
-  imports = [ ../common/audio.nix ];
+  imports = [
+    ../common/audio.nix
+    ./noise-suppression.nix
+  ];
 
   services.xserver.enable = true;
   services.displayManager.sddm.enable = true;
@@ -45,8 +48,8 @@
   services.pipewire.alsa.support32Bit = true;
 
   # The app set every workstation gets, admin machine or not: a browser, an
-  # office suite, a GUI text editor, chat, a music client, and the
-  # hardware/gaming bits.
+  # office suite, a GUI text editor, a music client, and the hardware/gaming
+  # bits. Discord is installed by noise-suppression.nix, which patches it.
   # Anything that is only useful when you also deploy this repo belongs in
   # a dev-*.nix layer — that boundary is what lets a third workstation share
   # this file.
@@ -57,7 +60,6 @@
     kdePackages.kate
     vivaldi
     brave
-    discord
     # Gapless Subsonic/Jellyfin client on mpv; whichever server it logs into
     # is per-user state, not config here.
     #
