@@ -81,7 +81,17 @@ host NOT administered by the person using it, NOT yet installed).
 - hosts/frame-automata/ — desktop; modules/workstation + modules/homelab-client;
   has its own secrets/ dir. keys.nix (repo root) holds admin + one key per host;
   each host's secrets name only admin + that host, so neither can read the
-  other's — widening them is the mistake to avoid
+  other's — widening them is the mistake to avoid.
+  kinect.nix = the Xbox One Kinect (v2): pkgs/libfreenect2 (VAAPI OFF, it
+  crashes on radeonsi; its udev rules are uaccess at 70-, NOT upstream's
+  world-writable 0666, and NOT extraRules, whose 99- runs after uaccess is
+  applied) + pkgs/kinect2pipe as a USER unit feeding /dev/video10. v4l2loopback
+  is configured by hand for TWO devices (10 = Kinect2, 11 = OBS's virtual
+  camera), so do NOT set programs.obs-studio.enableVirtualCamera: it writes a
+  conflicting one-device modprobe line. obs-kinect waits on OBS 33 in nixpkgs.
+  Keep the Kinect on the CPU's USB controller (Matisse, buses 3/4), not the
+  chipset's. Drop pkgs/libfreenect2 once nixpkgs#576303 (`freenect2`) lands,
+  if that package can be built with VAAPI off
 - hosts/frame-automobile/ — laptop; same module set as the desktop plus
   modules/common/intel-gpu.nix, a host-local power.nix and
   modules/workstation/surfshark.nix (the desktop does not import that one
@@ -242,7 +252,7 @@ host NOT administered by the person using it, NOT yet installed).
   sessions, not for this repo
 - site.nix + modules/notify.nix — shared by all four hosts; edit once, not four times
 - .github/workflows/ci.yml — three jobs (nixfmt, evaluate the three installed
-  hosts, build both packages). Each drives the flake's `checks`, so the rules
+  hosts, build every ourPackages entry). Each drives the flake's `checks`, so the rules
   live in flake.nix and not in YAML. It does NOT build host closures: three
   NixOS closures do not fit a GitHub runner's disk, so that stays a local gate
   on frame-automata before a switch

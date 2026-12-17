@@ -71,7 +71,7 @@
       systems = [ "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
 
-      # The two packages this repo carries that nixpkgs does not. Named and
+      # The packages this repo carries that nixpkgs does not. Named and
       # lifted out of `shared` rather than inlined there, so they are reachable
       # from outside a system build: `nix build .#aurral` now iterates on the
       # derivation directly, which is what packaging work needs. The hosts
@@ -79,6 +79,8 @@
       ourPackages = final: _prev: {
         headroom = final.callPackage ./pkgs/headroom { };
         aurral = final.callPackage ./pkgs/aurral { };
+        libfreenect2 = final.callPackage ./pkgs/libfreenect2 { };
+        kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
       };
 
       # Hosts whose hardware-configuration.nix is still the placeholder throw,

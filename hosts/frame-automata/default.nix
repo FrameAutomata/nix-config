@@ -8,6 +8,7 @@ in
   imports = [
     ./hardware-configuration.nix
     ./filesystems.nix
+    ./kinect.nix
     ../../modules/common
     ../../modules/common/amdgpu.nix
     ../../modules/workstation
