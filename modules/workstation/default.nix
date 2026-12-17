@@ -48,8 +48,8 @@
   services.pipewire.alsa.support32Bit = true;
 
   # The app set every workstation gets, admin machine or not: a browser, an
-  # office suite, a GUI text editor, a music client, and the hardware/gaming
-  # bits. Discord is installed by noise-suppression.nix, which patches it.
+  # office suite, a GUI text editor, chat, a music client, and the
+  # hardware/gaming bits.
   # Anything that is only useful when you also deploy this repo belongs in
   # a dev-*.nix layer — that boundary is what lets a third workstation share
   # this file.
@@ -60,6 +60,7 @@
     kdePackages.kate
     vivaldi
     brave
+    discord
     # Gapless Subsonic/Jellyfin client on mpv; whichever server it logs into
     # is per-user state, not config here.
     #

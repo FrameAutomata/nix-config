@@ -9,7 +9,7 @@
   cmake,
   pkg-config,
   libfreenect2,
-  ffmpeg,
+  ffmpeg-headless,
 }:
 
 stdenv.mkDerivation {
@@ -27,9 +27,11 @@ stdenv.mkDerivation {
     cmake
     pkg-config
   ];
+  # Headless: it links only libswscale, and full ffmpeg's dev output drags
+  # ffplay's GUI stack (SDL, GTK) into the build closure, on every CI run.
   buildInputs = [
     libfreenect2
-    ffmpeg
+    ffmpeg-headless
   ];
 
   # Its CMake installs a system unit (all of $out/lib) hard-coded to

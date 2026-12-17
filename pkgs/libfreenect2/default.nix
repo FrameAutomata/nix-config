@@ -2,8 +2,9 @@
 # Windows v2). No kernel driver exists for its camera interfaces.
 #
 # Not in nixpkgs. NixOS/nixpkgs#576303 adds it as `freenect2`; switch to that
-# and delete this once it lands, but check its VAAPI first (see below). Named
-# `libfreenect2` so it cannot silently shadow that attribute.
+# and delete this once it lands, but first check its VAAPI (see below) and its
+# udev rules (uaccess, or keep ours in the host). Named `libfreenect2` so it
+# cannot silently shadow that attribute.
 #
 # Upstream is dormant: v0.2.1 (2020) is still master.
 {
@@ -48,10 +49,10 @@ stdenv.mkDerivation (finalAttrs: {
   cmakeFlags = [
     (lib.cmakeBool "ENABLE_VAAPI" false)
     (lib.cmakeBool "ENABLE_OPENCL" false)
-    (lib.cmakeBool "ENABLE_CUDA" false)
-    (lib.cmakeBool "ENABLE_TEGRAJPEG" false)
-    (lib.cmakeBool "BUILD_OPENNI2_DRIVER" false)
     (lib.cmakeBool "ENABLE_CXX11" true)
+    # Otherwise Protonect, copied out of the build tree below, keeps the build
+    # tree's lib dir in its RPATH; stdenv already adds $out/lib.
+    (lib.cmakeBool "CMAKE_SKIP_BUILD_RPATH" true)
     # CMake 4 rejects its cmake_minimum_required(2.8.12.1).
     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
   ];
@@ -65,14 +66,9 @@ stdenv.mkDerivation (finalAttrs: {
   # late.
   postInstall = ''
     install -Dm755 bin/Protonect $out/bin/Protonect
-    patchelf --set-rpath "$out/lib:$(patchelf --print-rpath $out/bin/Protonect \
-      | tr : '\n' | grep -v "^$NIX_BUILD_TOP" | paste -sd:)" $out/bin/Protonect
 
-    mkdir -p $out/lib/udev/rules.d
-    cat > $out/lib/udev/rules.d/70-kinect2.rules <<'EOF'
-    SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02c4", TAG+="uaccess"
-    SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02d8", TAG+="uaccess"
-    SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02d9", TAG+="uaccess"
+    install -Dm644 /dev/stdin $out/lib/udev/rules.d/70-kinect2.rules <<'EOF'
+    SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02c4|02d8|02d9", TAG+="uaccess"
     EOF
   '';
 

@@ -91,7 +91,8 @@ host NOT administered by the person using it, NOT yet installed).
   conflicting one-device modprobe line. obs-kinect waits on OBS 33 in nixpkgs.
   Keep the Kinect on the CPU's USB controller (Matisse, buses 3/4), not the
   chipset's. Drop pkgs/libfreenect2 once nixpkgs#576303 (`freenect2`) lands,
-  if that package can be built with VAAPI off
+  if that package can be built with VAAPI off and its udev rules are uaccess
+  (or keep ours in kinect.nix)
 - hosts/frame-automobile/ — laptop; same module set as the desktop plus
   modules/common/intel-gpu.nix, a host-local power.nix and
   modules/workstation/surfshark.nix (the desktop does not import that one
@@ -231,16 +232,15 @@ host NOT administered by the person using it, NOT yet installed).
   so an agent-owned key fails silently on first click). Do NOT add
   checkReversePath for it — a strict-rpfilter host was run: 0 drops. Do NOT
   edit the profile in Plasma's editor: NM saves an /etc copy that shadows it
-- modules/workstation/noise-suppression.nix — all three workstations. Owns
-  Discord (NOT in default.nix's list: two copies collide). Krisp is PATCHED:
-  on NixOS it dies with KRISP_INIT_ERROR_UNSIGNED because
-  discord_krisp.node checks the autoPatchelf'd executable, so postInstall
-  stubs discord::util::IsSignedByDiscord to `mov eax,1; ret`. A missing
-  symbol only warns, deliberately (a hard fail would block every
-  workstation's autoUpgrade); if Krisp vanishes after a nixpkgs bump, grep
-  renderer_js.log for that error and re-check the symbol. Also an RNNoise
-  PipeWire filter-chain source, "Noise Canceling source", passive, follows the
-  default mic; kept out of common/audio.nix because the TV seat imports that
+- pkgs/discord — nixpkgs' discord with Krisp PATCHED back to life, overlaid
+  over `discord` by ourPackages (`nix build .#discord`). Mechanism in the
+  file. A missing symbol only warns, deliberately (a hard fail would block
+  every workstation's autoUpgrade): if Krisp vanishes after a nixpkgs bump,
+  grep ~/.config/discord/logs/renderer_js.log for KRISP_INIT_ERROR_UNSIGNED
+  and re-check the IsSignedByDiscord symbol.
+  modules/workstation/noise-suppression.nix = an RNNoise filter-chain source,
+  "Noise Canceling source", passive, following the default mic; kept out of
+  common/audio.nix because the TV seat imports that
 - templates/bug-bounty/ — the per-program bug bounty folder (scope hook,
   permission rules, seven Trail of Bits plugins, validate-finding,
   report-writing), copied out with `cp -r`; nothing builds or imports it.
