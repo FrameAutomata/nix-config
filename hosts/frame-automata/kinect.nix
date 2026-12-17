@@ -11,33 +11,43 @@
 {
   services.udev.packages = [ pkgs.libfreenect2 ];
 
-  # Two loopback devices: video10 is the Kinect (fed by kinect2pipe), video11
-  # is OBS's virtual camera. Not programs.obs-studio.enableVirtualCamera: it
-  # writes its own one-device modprobe options, which would conflict with
-  # these. exclusive_caps makes a device with a writer advertise capture only,
-  # which Chromium-based apps (Discord, browsers) need before they list it.
+  # Two loopback devices: video10 is OBS's virtual camera, video11 the Kinect
+  # (fed by kinect2pipe). That order is load-bearing: OBS takes the FIRST
+  # loopback device it can write to, in version order, so with its own device
+  # first it never lands on the Kinect's, even during kinect2pipe's restarts.
+  # Not programs.obs-studio.enableVirtualCamera: it writes its own one-device
+  # modprobe options, which would conflict with these. exclusive_caps makes a
+  # device with a writer advertise capture only, which Chromium-based apps
+  # (Discord, browsers) need before they list it.
   boot.extraModulePackages = [ config.boot.kernelPackages.v4l2loopback ];
   boot.kernelModules = [ "v4l2loopback" ];
   boot.extraModprobeConfig = ''
-    options v4l2loopback devices=2 video_nr=10,11 card_label=Kinect2,OBS-Virtual-Camera exclusive_caps=1,1
+    options v4l2loopback devices=2 video_nr=10,11 card_label=OBS-Virtual-Camera,Kinect2 exclusive_caps=1,1
   '';
 
   # A user unit: uaccess hands the logged-in user both the Kinect and the
-  # loopback node, so no group is needed. It holds video10 from login, which
-  # keeps OBS's virtual camera off it, but streams from the Kinect only while
-  # a client is reading. ConditionUser keeps it out of SDDM's greeter session,
-  # whose instance would hold video10 against the real user's.
-  # LIBFREENECT2_PIPELINE=cpu: only colour is used, and the default GL depth
-  # pipeline would try to open a window from a unit with no display.
+  # loopback node, so no group is needed. It streams from the Kinect only
+  # while a client is reading, and EXITS after every such session (upstream's
+  # workaround for a libfreenect2 leak), so it restarts after 1 s and is never
+  # rate-limited: systemd's default 5 starts in 10 s would leave it dead after
+  # a few quick camera toggles. The same 1 s paces retries when a client
+  # opens video11 while the Kinect is unplugged. ConditionUser keeps it out
+  # of SDDM's greeter session, whose instance would hold video11 against the
+  # real user's. LIBFREENECT2_PIPELINE=cpu: only colour is used, and the
+  # default GL depth pipeline would try to open a window from a unit with no
+  # display.
   systemd.user.services.kinect2pipe = {
-    description = "Kinect v2 colour camera on /dev/video10";
+    description = "Kinect v2 colour camera on /dev/video11";
     wantedBy = [ "default.target" ];
-    unitConfig.ConditionUser = "!@system";
+    unitConfig = {
+      ConditionUser = "!@system";
+      StartLimitIntervalSec = 0;
+    };
     environment.LIBFREENECT2_PIPELINE = "cpu";
     serviceConfig = {
-      ExecStart = "${pkgs.kinect2pipe}/bin/kinect2pipe /dev/video10";
+      ExecStart = "${pkgs.kinect2pipe}/bin/kinect2pipe /dev/video11";
       Restart = "always";
-      RestartSec = 5;
+      RestartSec = 1;
     };
   };
 

@@ -85,10 +85,12 @@ host NOT administered by the person using it, NOT yet installed).
   kinect.nix = the Xbox One Kinect (v2): pkgs/libfreenect2 (VAAPI OFF, it
   crashes on radeonsi; its udev rules are uaccess at 70-, NOT upstream's
   world-writable 0666, and NOT extraRules, whose 99- runs after uaccess is
-  applied) + pkgs/kinect2pipe as a USER unit feeding /dev/video10. v4l2loopback
-  is configured by hand for TWO devices (10 = Kinect2, 11 = OBS's virtual
-  camera), so do NOT set programs.obs-studio.enableVirtualCamera: it writes a
-  conflicting one-device modprobe line. obs-kinect waits on OBS 33 in nixpkgs.
+  applied) + pkgs/kinect2pipe as a USER unit feeding /dev/video11 (it exits
+  after every stream by design: keep its fast restart and no start limit).
+  v4l2loopback is configured by hand for TWO devices (10 = OBS's virtual
+  camera, 11 = Kinect2; do NOT swap them, OBS takes the first writable
+  loopback), so do NOT set programs.obs-studio.enableVirtualCamera: it writes
+  a conflicting one-device modprobe line. obs-kinect waits on OBS 33 in nixpkgs.
   Keep the Kinect on the CPU's USB controller (Matisse, buses 3/4), not the
   chipset's. Drop pkgs/libfreenect2 once nixpkgs#576303 (`freenect2`) lands,
   if that package can be built with VAAPI off and its udev rules are uaccess
@@ -259,8 +261,10 @@ host NOT administered by the person using it, NOT yet installed).
 - .github/workflows/update-workstations.yml — Sundays, two jobs in sequence,
   each with its own gate and push: `nix flake update claude-desktop` (build
   the host's pkgs.claude-desktop + evaluate every host), then `nix flake update
-  nixpkgs-workstation` (build the workstations' claude-desktop, claude-code and
-  headroom, evaluate every host, and FAIL if the workstations' Tailscale minor
+  nixpkgs-workstation` (build the workstations' claude-desktop, claude-code,
+  headroom and the other non-Hydra packages they install: patched discord,
+  libfreenect2, kinect2pipe; a new workstation pkgs/ entry joins that list;
+  evaluate every host, and FAIL if the workstations' Tailscale minor
   would pass the server's). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
   GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.

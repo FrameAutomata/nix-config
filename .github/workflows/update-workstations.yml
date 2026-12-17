@@ -120,10 +120,11 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Builds the three packages the workstations take from outside nixpkgs
-      # (two flake overlays and pkgs/): nixpkgs' CI never built them against
-      # this revision, so a break in one would otherwise first show up as a
-      # failed Monday upgrade. Whole closures stay a local gate; they do not
+      # Builds the packages the workstations take from outside nixpkgs (two
+      # flake overlays and pkgs/, aurral being server-only): nixpkgs' CI never
+      # built them against this revision (discord is unfree, so Hydra skips
+      # it), so a break in one would otherwise first show up as a failed
+      # Monday upgrade. Whole closures stay a local gate; they do not
       # fit a runner's disk (ci.yml). Evaluating every host catches renamed
       # options and newly insecure packages (immich-2.7.5 in 2026-12).
       - name: Gate
@@ -132,7 +133,10 @@ jobs:
           nix build --no-link --print-build-logs \
             .#nixosConfigurations.frame-automata.pkgs.claude-desktop \
             .#nixosConfigurations.frame-automata.pkgs.claude-code \
-            .#nixosConfigurations.frame-automata.pkgs.headroom
+            .#nixosConfigurations.frame-automata.pkgs.headroom \
+            .#nixosConfigurations.frame-automata.pkgs.discord \
+            .#nixosConfigurations.frame-automata.pkgs.libfreenect2 \
+            .#nixosConfigurations.frame-automata.pkgs.kinect2pipe
           hosts=$(nix eval --raw .#checks.x86_64-linux --apply \
             'cs: with builtins; concatStringsSep " " (filter (n: match "host-.*" n != null) (attrNames cs))')
           echo "evaluating: $hosts"

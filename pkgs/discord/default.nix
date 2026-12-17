@@ -15,16 +15,18 @@
 # Done in postInstall, on the module as unpacked, before fixup's autoPatchelf
 # (which rewrites the dynamic section, never .text bytes).
 #
-# A missing symbol only WARNS. A hard failure would fail the weekly
+# A missing module or symbol only WARNS. A hard failure would fail the weekly
 # autoUpgrade on all three workstations, wonudesktop included, over noise
-# suppression; the cost is that a Discord bump that renames the symbol brings
-# the log line above back silently.
+# suppression; the cost is that a Discord bump that moves either brings the
+# log line above back silently. Hence `|| true` under stdenv's errexit and
+# pipefail, and no early `exit` in awk, which could SIGPIPE nm mid-write.
 { discord }:
 
 discord.overrideAttrs (old: {
   postInstall = (old.postInstall or "") + ''
     krisp=$out/opt/Discord/modules/discord_krisp/discord_krisp.node
-    sym=$(nm "$krisp" | awk '$3 ~ /^_ZN7discord4util17IsSignedByDiscord/ { print $1; exit }')
+    sym=$(nm "$krisp" 2>/dev/null \
+      | awk '!s && $3 ~ /^_ZN7discord4util17IsSignedByDiscord/ { s = $1 } END { print s }') || true
     if [ -n "$sym" ]; then
       read -r vma off < <(objdump -h "$krisp" | awk '$2 == ".text" { print $4, $6; exit }')
       chmod u+w "$krisp"
