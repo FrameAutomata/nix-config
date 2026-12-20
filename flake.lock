@@ -51,11 +51,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797028949,
-        "narHash": "sha256-L0GObNPZh4FZzUopi8DHzgmaWS3NyCXnLJCLVilK6wI=",
+        "lastModified": 1797679029,
+        "narHash": "sha256-Tj/HvwUb+DUJURXODCDWX16vZcNr645h9ZC+4L0526Y=",
         "owner": "nmcbride",
         "repo": "claude-desktop-nix",
-        "rev": "262202d2c0144fa6b351fe74c0215781d65c595e",
+        "rev": "60e7f9d7f3c29ec5e8f674366cc7e6bb15007794",
         "type": "github"
       },
       "original": {
