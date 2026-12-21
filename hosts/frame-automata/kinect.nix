@@ -33,14 +33,17 @@
   # a few quick camera toggles. The same 1 s paces retries when a client
   # opens video11 while the Kinect is unplugged. ConditionUser keeps it out
   # of SDDM's greeter session, whose instance would hold video11 against the
-  # real user's. LIBFREENECT2_PIPELINE=cpu: only colour is used, and the
-  # default GL depth pipeline would try to open a window from a unit with no
-  # display.
+  # real user's. ConditionPathExists stops it, instead of failing once a
+  # second forever, while v4l2loopback is not loaded (a switch or `test`
+  # that adds the module); once it is, `systemctl --user start kinect2pipe`.
+  # LIBFREENECT2_PIPELINE=cpu: only colour is used, and the default GL depth
+  # pipeline would try to open a window from a unit with no display.
   systemd.user.services.kinect2pipe = {
     description = "Kinect v2 colour camera on /dev/video11";
     wantedBy = [ "default.target" ];
     unitConfig = {
       ConditionUser = "!@system";
+      ConditionPathExists = "/dev/video11";
       StartLimitIntervalSec = 0;
     };
     environment.LIBFREENECT2_PIPELINE = "cpu";

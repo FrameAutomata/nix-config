@@ -1,5 +1,6 @@
-# nixpkgs' discord with Krisp working. Overlaid in place of `discord` by the
-# flake's ourPackages, so every workstation that installs discord gets it.
+# nixpkgs' discord with Krisp working: an overrideAttrs function, applied to
+# `prev.discord` by the flake's ourPackages, so every workstation that
+# installs discord gets it.
 #
 # Krisp refuses to start on NixOS with KRISP_INIT_ERROR_UNSIGNED, and the
 # option then vanishes from Discord's settings. discord_krisp.node calls
@@ -27,9 +28,7 @@
 # suppression; the cost is that a Discord bump that moves either brings the
 # log line above back silently. Hence `|| true` under stdenv's errexit and
 # pipefail, and no early `exit` in awk, which could SIGPIPE nm mid-write.
-{ discord }:
-
-discord.overrideAttrs (old: {
+old: {
   postInstall = (old.postInstall or "") + ''
     krisp=$out/opt/Discord/modules/discord_krisp/discord_krisp.node
     sym=$(nm "$krisp" 2>/dev/null \
@@ -44,4 +43,4 @@ discord.overrideAttrs (old: {
       echo "WARNING: IsSignedByDiscord not found in discord_krisp.node; Krisp stays unavailable" >&2
     fi
   '';
-})
+}

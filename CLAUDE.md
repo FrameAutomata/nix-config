@@ -90,7 +90,10 @@ host NOT administered by the person using it, NOT yet installed).
   crashes on radeonsi; its udev rules are uaccess at 70-, NOT upstream's
   world-writable 0666, and NOT extraRules, whose 99- runs after uaccess is
   applied) + pkgs/kinect2pipe as a USER unit feeding /dev/video11 (it exits
-  after every stream by design: keep its fast restart and no start limit).
+  after every stream by design: keep its fast restart and no start limit;
+  ConditionPathExists=/dev/video11 keeps it from looping while the module is
+  unloaded, so start it by hand after a mid-session modprobe; its NULL-device
+  postPatch turns a busy Kinect into a retry, not a segfault).
   v4l2loopback is configured by hand for TWO devices (10 = OBS's virtual
   camera, 11 = Kinect2; do NOT swap them, OBS takes the first writable
   loopback), so do NOT set programs.obs-studio.enableVirtualCamera: it writes
@@ -217,6 +220,8 @@ host NOT administered by the person using it, NOT yet installed).
   keyd; power.nix: powertop/turbostat; wonudesktop: heroic/lutris/protonup-qt).
   Not in nixpkgs -> pkgs/<name>/ + a line in the flake's `ourPackages` overlay.
   That is the ONLY edit: packages, checks and CI all derive their lists from it.
+  Exception: one a workstation installs also joins update-workstations.yml's
+  gate list, which builds the workstations' copies.
 - modules/workstation/surfshark.nix — Surfshark on the workstations: a
   NetworkManager WireGuard profile via ensureProfiles, autoconnect OFF, so the
   profile is the toggle (Plasma's network applet / `nmcli connection up
@@ -238,8 +243,9 @@ host NOT administered by the person using it, NOT yet installed).
   so an agent-owned key fails silently on first click). Do NOT add
   checkReversePath for it — a strict-rpfilter host was run: 0 drops. Do NOT
   edit the profile in Plasma's editor: NM saves an /etc copy that shadows it
-- pkgs/discord — nixpkgs' discord with Krisp PATCHED back to life, overlaid
-  over `discord` by ourPackages (`nix build .#discord`). TWO parts, both
+- pkgs/discord — nixpkgs' discord with Krisp PATCHED back to life, an
+  overrideAttrs function applied to prev.discord by ourPackages (`nix build
+  .#discord`; NOT callPackage, which breaks discord.override). TWO parts, both
   needed: stub IsSignedByDiscord (else -3, KRISP_INIT_ERROR_UNSIGNED), and
   pre-create discord_krisp/KMS AND KMS/logs, the SDK's working dirs under
   its own read-only store path (else -4, KRISP_INIT_ERROR_GLOBAL_INIT).
@@ -273,7 +279,8 @@ host NOT administered by the person using it, NOT yet installed).
   the host's pkgs.claude-desktop + evaluate every host), then `nix flake update
   nixpkgs-workstation` (build the workstations' claude-desktop, claude-code,
   headroom and the other non-Hydra packages they install: patched discord,
-  libfreenect2, kinect2pipe; a new workstation pkgs/ entry joins that list;
+  libfreenect2, kinect2pipe, plus frame-automata's out-of-tree v4l2loopback
+  on linuxPackages_latest; a new workstation pkgs/ entry joins that list;
   evaluate every host, and FAIL if the workstations' Tailscale minor
   would pass the server's). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a

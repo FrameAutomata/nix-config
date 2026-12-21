@@ -124,7 +124,9 @@ jobs:
       # flake overlays and pkgs/, aurral being server-only): nixpkgs' CI never
       # built them against this revision (discord is unfree, so Hydra skips
       # it), so a break in one would otherwise first show up as a failed
-      # Monday upgrade. Whole closures stay a local gate; they do not
+      # Monday upgrade. Same for frame-automata's out-of-tree v4l2loopback:
+      # it rides linuxPackages_latest, and a channel advances even when Hydra
+      # fails to build that module. Whole closures stay a local gate; they do not
       # fit a runner's disk (ci.yml). Evaluating every host catches renamed
       # options and newly insecure packages (immich-2.7.5 in 2026-12).
       - name: Gate
@@ -136,7 +138,8 @@ jobs:
             .#nixosConfigurations.frame-automata.pkgs.headroom \
             .#nixosConfigurations.frame-automata.pkgs.discord \
             .#nixosConfigurations.frame-automata.pkgs.libfreenect2 \
-            .#nixosConfigurations.frame-automata.pkgs.kinect2pipe
+            .#nixosConfigurations.frame-automata.pkgs.kinect2pipe \
+            .#nixosConfigurations.frame-automata.config.boot.kernelPackages.v4l2loopback
           hosts=$(nix eval --raw .#checks.x86_64-linux --apply \
             'cs: with builtins; concatStringsSep " " (filter (n: match "host-.*" n != null) (attrNames cs))')
           echo "evaluating: $hosts"

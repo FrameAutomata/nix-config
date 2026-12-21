@@ -81,7 +81,9 @@
         aurral = final.callPackage ./pkgs/aurral { };
         libfreenect2 = final.callPackage ./pkgs/libfreenect2 { };
         kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
-        discord = final.callPackage ./pkgs/discord { inherit (prev) discord; };
+        # Not callPackage: its .override would know only this file's arguments
+        # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
+        discord = prev.discord.overrideAttrs (import ./pkgs/discord);
       };
 
       # Hosts whose hardware-configuration.nix is still the placeholder throw,
@@ -122,7 +124,10 @@
       # modules/workstation/dev-tools.nix), so checks.headroom covers the
       # server build only. That gap is empty while both inputs sit on the same
       # branch and reopens the day `nixpkgs` gets pinned again — a workstation
-      # rebuild is what catches it, not CI.
+      # rebuild is what catches it, not CI. discord, libfreenect2 and
+      # kinect2pipe ship only to workstations, so their checks build them
+      # against an input no host takes them from; the copies the workstations
+      # install are built by update-workstations.yml's gate.
       #
       # An attrset, not a bare function: Nix memoizes attribute selection but
       # NOT function application, so `pkgsFor` as a function meant packages,
@@ -244,11 +249,11 @@
       overlays.default = ourPackages;
 
       # `nix build .#aurral`. Packaging work is edit-build-repeat against one
-      # derivation, and before this output the only way to build either of
+      # derivation, and before this output the only way to build any of
       # these was to build a whole system closure that contained it.
       #
       # Selecting by ourPackageNames rather than re-listing keeps ONE list: a
-      # third package added to ourPackages appears here, in checks, and in CI
+      # package added to ourPackages appears here, in checks, and in CI
       # (which reads these attrNames) with no further edit.
       packages = forAllSystems (system: nixpkgs.lib.getAttrs ourPackageNames (pkgsFor system));
 

@@ -34,6 +34,16 @@ stdenv.mkDerivation {
     ffmpeg-headless
   ];
 
+  # openDefaultDevice() returns NULL when the Kinect cannot be opened (held by
+  # Protonect, or on a port without the isochronous bandwidth), and upstream
+  # dereferences it. Fail like an unplugged Kinect instead, so the unit's
+  # restart retries rather than dumping core.
+  postPatch = ''
+    substituteInPlace kinect2pipe.cpp --replace-fail \
+      'dev = freenect2.openDefaultDevice();' \
+      'dev = freenect2.openDefaultDevice(); if (!dev) { cerr << "unable to open the kinect2 device" << endl; return false; }'
+  '';
+
   # Its CMake installs a system unit (all of $out/lib) hard-coded to
   # /usr/bin/kinect2pipe and /dev/video0. The host declares its own user unit.
   postInstall = ''
