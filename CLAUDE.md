@@ -296,6 +296,21 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Krisp / RNNoise / Kinect (branch krisp-xcom-kinect): frame-automata RUNS it,
+switched and rebooted 2026-12-21 (nixpkgs-workstation 12-18, kernel 7.3.9).
+Verified there after the reboot: v4l2loopback loads at boot (video10
+OBS-Virtual-Camera, video11 Kinect2); the Kinect works as a camera (one
+1920x1080 YU12 frame read off video11) and so does OBS's virtual camera; the
+"Noise Canceling source" works; Krisp is listed in Discord's settings and
+suppressed noise in a mic test (discord_krisp.log: "Initialized Krisp SDK
+successfully"). kinect2pipe's NULL guard was exercised with Protonect holding
+the Kinect: "unable to open the kinect2 device", a retry a second, no core
+dump. NOT verified: its ConditionPathExists on the real unit (needs the module
+unloaded; a throwaway unit showed systemd skipping it with 0 restarts), the
+patched discord on the laptop and wonudesktop (same derivation, never run
+there), and body/face tracking (not attempted). XCOM 2's 60 fps cap was
+Feral's frame smoothing in a user INI, outside this repo; it now runs above 60.
+
 nixpkgs bump for Headscale 0.28.0 -> 0.29.8 (2026-12): both nixpkgs inputs on
 nixos-26.05 02c2b5b, for 0.29.8's fix that Tailscale 1.106 clients (the current
 macOS app) need to reach older peers. The server RUNS it: generation 66,
