@@ -20,6 +20,10 @@ host NOT administered by the person using it, NOT yet installed).
 - Rebuild: sudo nixos-rebuild switch --flake .#wheezertbts
   (or .#frame-automata, .#frame-automobile, .#wonudesktop)
 - Safe try: sudo nixos-rebuild test --flake .#wheezertbts
+  A test that ADDS an out-of-tree kernel module: plain modprobe searches
+  /run/booted-system and fails. If the kernel is unchanged, use
+  sudo modprobe -d /run/current-system/kernel-modules <module>; else switch
+  and reboot (rebooting a test generation boots the old one).
 - Rollback: sudo nixos-rebuild switch --rollback
 - Format: nix fmt   <- run before every commit; CI gates it (checks.formatting).
   nixos-generate-config does NOT emit nixfmt-clean output, so a freshly
@@ -235,11 +239,17 @@ host NOT administered by the person using it, NOT yet installed).
   checkReversePath for it — a strict-rpfilter host was run: 0 drops. Do NOT
   edit the profile in Plasma's editor: NM saves an /etc copy that shadows it
 - pkgs/discord — nixpkgs' discord with Krisp PATCHED back to life, overlaid
-  over `discord` by ourPackages (`nix build .#discord`). Mechanism in the
-  file. A missing symbol only warns, deliberately (a hard fail would block
-  every workstation's autoUpgrade): if Krisp vanishes after a nixpkgs bump,
-  grep ~/.config/discord/logs/renderer_js.log for KRISP_INIT_ERROR_UNSIGNED
-  and re-check the IsSignedByDiscord symbol.
+  over `discord` by ourPackages (`nix build .#discord`). TWO parts, both
+  needed: stub IsSignedByDiscord (else -3, KRISP_INIT_ERROR_UNSIGNED), and
+  pre-create discord_krisp/KMS AND KMS/logs, the SDK's working dirs under
+  its own read-only store path (else -4, KRISP_INIT_ERROR_GLOBAL_INIT).
+  Mechanism in the file. A missing symbol only warns, deliberately (a hard
+  fail would block every workstation's autoUpgrade). If Krisp vanishes after
+  a nixpkgs bump, read ~/.config/discord/logs/discord_krisp.log (the SDK's
+  own messages; renderer_js.log only has the code). The addon is N-API, so
+  plain node reproduces init without Discord: require() the store's
+  discord_krisp.node, call _initialize({logDirectory: <tmp dir>}) under
+  `strace -f -e trace=%file`; the failing syscall is the cause.
   modules/workstation/noise-suppression.nix = an RNNoise filter-chain source,
   "Noise Canceling source", passive, following the default mic; kept out of
   common/audio.nix because the TV seat imports that

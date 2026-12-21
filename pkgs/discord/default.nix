@@ -12,6 +12,13 @@
 # containing the call. Same fix the NixOS community uses: a local client
 # patch, and nixpkgs already rewrites this binary.
 #
+# Past that check, krispGlobalInit creates its working directory at
+# <module dir>/KMS (the module's own dladdr path) and KMS/logs under it. In
+# the store that is read-only, so init fails with KRISP_INIT_ERROR_GLOBAL_INIT
+# ("Failed to initialize THz SDK" in discord_krisp.log) unless BOTH already
+# exist. Nothing is written there in normal use (strace, 1.0.159): logs/ only
+# ever receives kms-assert-dump.txt, on an SDK assertion.
+#
 # Done in postInstall, on the module as unpacked, before fixup's autoPatchelf
 # (which rewrites the dynamic section, never .text bytes).
 #
@@ -32,6 +39,7 @@ discord.overrideAttrs (old: {
       chmod u+w "$krisp"
       printf '\xb8\x01\x00\x00\x00\xc3' \
         | dd of="$krisp" bs=1 seek=$((0x$sym - 0x$vma + 0x$off)) conv=notrunc status=none
+      mkdir -p "$(dirname "$krisp")/KMS/logs"
     else
       echo "WARNING: IsSignedByDiscord not found in discord_krisp.node; Krisp stays unavailable" >&2
     fi
