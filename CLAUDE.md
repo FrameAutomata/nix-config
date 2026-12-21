@@ -20,6 +20,10 @@ host NOT administered by the person using it, NOT yet installed).
 - Rebuild: sudo nixos-rebuild switch --flake .#wheezertbts
   (or .#frame-automata, .#frame-automobile, .#wonudesktop)
 - Safe try: sudo nixos-rebuild test --flake .#wheezertbts
+  A test that ADDS an out-of-tree kernel module: plain modprobe searches
+  /run/booted-system and fails. If the kernel is unchanged, use
+  sudo modprobe -d /run/current-system/kernel-modules <module>; else switch
+  and reboot (rebooting a test generation boots the old one).
 - Rollback: sudo nixos-rebuild switch --rollback
 - Format: nix fmt   <- run before every commit; CI gates it (checks.formatting).
   nixos-generate-config does NOT emit nixfmt-clean output, so a freshly
@@ -81,7 +85,23 @@ host NOT administered by the person using it, NOT yet installed).
 - hosts/frame-automata/ — desktop; modules/workstation + modules/homelab-client;
   has its own secrets/ dir. keys.nix (repo root) holds admin + one key per host;
   each host's secrets name only admin + that host, so neither can read the
-  other's — widening them is the mistake to avoid
+  other's — widening them is the mistake to avoid.
+  kinect.nix = the Xbox One Kinect (v2): pkgs/libfreenect2 (VAAPI OFF, it
+  crashes on radeonsi; its udev rules are uaccess at 70-, NOT upstream's
+  world-writable 0666, and NOT extraRules, whose 99- runs after uaccess is
+  applied) + pkgs/kinect2pipe as a USER unit feeding /dev/video11 (it exits
+  after every stream by design: keep its fast restart and no start limit;
+  ConditionPathExists=/dev/video11 keeps it from looping while the module is
+  unloaded, so start it by hand after a mid-session modprobe; its NULL-device
+  postPatch turns a busy Kinect into a retry, not a segfault).
+  v4l2loopback is configured by hand for TWO devices (10 = OBS's virtual
+  camera, 11 = Kinect2; do NOT swap them, OBS takes the first writable
+  loopback), so do NOT set programs.obs-studio.enableVirtualCamera: it writes
+  a conflicting one-device modprobe line. obs-kinect waits on OBS 33 in nixpkgs.
+  Keep the Kinect on the CPU's USB controller (Matisse, buses 3/4), not the
+  chipset's. Drop pkgs/libfreenect2 once nixpkgs#576303 (`freenect2`) lands,
+  if that package can be built with VAAPI off and its udev rules are uaccess
+  (or keep ours in kinect.nix)
 - hosts/frame-automobile/ — laptop; same module set as the desktop plus
   modules/common/intel-gpu.nix, a host-local power.nix and
   modules/workstation/surfshark.nix (the desktop does not import that one
@@ -200,6 +220,8 @@ host NOT administered by the person using it, NOT yet installed).
   keyd; power.nix: powertop/turbostat; wonudesktop: heroic/lutris/protonup-qt).
   Not in nixpkgs -> pkgs/<name>/ + a line in the flake's `ourPackages` overlay.
   That is the ONLY edit: packages, checks and CI all derive their lists from it.
+  Exception: one a workstation installs also joins update-workstations.yml's
+  gate list, which builds the workstations' copies.
 - modules/workstation/surfshark.nix — Surfshark on the workstations: a
   NetworkManager WireGuard profile via ensureProfiles, autoconnect OFF, so the
   profile is the toggle (Plasma's network applet / `nmcli connection up
@@ -221,6 +243,22 @@ host NOT administered by the person using it, NOT yet installed).
   so an agent-owned key fails silently on first click). Do NOT add
   checkReversePath for it — a strict-rpfilter host was run: 0 drops. Do NOT
   edit the profile in Plasma's editor: NM saves an /etc copy that shadows it
+- pkgs/discord — nixpkgs' discord with Krisp PATCHED back to life, an
+  overrideAttrs function applied to prev.discord by ourPackages (`nix build
+  .#discord`; NOT callPackage, which breaks discord.override). TWO parts, both
+  needed: stub IsSignedByDiscord (else -3, KRISP_INIT_ERROR_UNSIGNED), and
+  pre-create discord_krisp/KMS AND KMS/logs, the SDK's working dirs under
+  its own read-only store path (else -4, KRISP_INIT_ERROR_GLOBAL_INIT).
+  Mechanism in the file. A missing symbol only warns, deliberately (a hard
+  fail would block every workstation's autoUpgrade). If Krisp vanishes after
+  a nixpkgs bump, read ~/.config/discord/logs/discord_krisp.log (the SDK's
+  own messages; renderer_js.log only has the code). The addon is N-API, so
+  plain node reproduces init without Discord: require() the store's
+  discord_krisp.node, call _initialize({logDirectory: <tmp dir>}) under
+  `strace -f -e trace=%file`; the failing syscall is the cause.
+  modules/workstation/noise-suppression.nix = an RNNoise filter-chain source,
+  "Noise Canceling source", passive, following the default mic; kept out of
+  common/audio.nix because the TV seat imports that
 - templates/bug-bounty/ — the per-program bug bounty folder (scope hook,
   permission rules, seven Trail of Bits plugins, validate-finding,
   report-writing), copied out with `cp -r`; nothing builds or imports it.
@@ -232,15 +270,18 @@ host NOT administered by the person using it, NOT yet installed).
   sessions, not for this repo
 - site.nix + modules/notify.nix — shared by all four hosts; edit once, not four times
 - .github/workflows/ci.yml — three jobs (nixfmt, evaluate the three installed
-  hosts, build both packages). Each drives the flake's `checks`, so the rules
+  hosts, build every ourPackages entry). Each drives the flake's `checks`, so the rules
   live in flake.nix and not in YAML. It does NOT build host closures: three
   NixOS closures do not fit a GitHub runner's disk, so that stays a local gate
   on frame-automata before a switch
 - .github/workflows/update-workstations.yml — Sundays, two jobs in sequence,
   each with its own gate and push: `nix flake update claude-desktop` (build
   the host's pkgs.claude-desktop + evaluate every host), then `nix flake update
-  nixpkgs-workstation` (build the workstations' claude-desktop, claude-code and
-  headroom, evaluate every host, and FAIL if the workstations' Tailscale minor
+  nixpkgs-workstation` (build the workstations' claude-desktop, claude-code,
+  headroom and the other non-Hydra packages they install: patched discord,
+  libfreenect2, kinect2pipe, plus frame-automata's out-of-tree v4l2loopback
+  on linuxPackages_latest; a new workstation pkgs/ entry joins that list;
+  evaluate every host, and FAIL if the workstations' Tailscale minor
   would pass the server's). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
   GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.
@@ -255,6 +296,21 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Krisp / RNNoise / Kinect (branch krisp-xcom-kinect): frame-automata RUNS it,
+switched and rebooted 2026-12-21 (nixpkgs-workstation 12-18, kernel 7.3.9).
+Verified there after the reboot: v4l2loopback loads at boot (video10
+OBS-Virtual-Camera, video11 Kinect2); the Kinect works as a camera (one
+1920x1080 YU12 frame read off video11) and so does OBS's virtual camera; the
+"Noise Canceling source" works; Krisp is listed in Discord's settings and
+suppressed noise in a mic test (discord_krisp.log: "Initialized Krisp SDK
+successfully"). kinect2pipe's NULL guard was exercised with Protonect holding
+the Kinect: "unable to open the kinect2 device", a retry a second, no core
+dump. NOT verified: its ConditionPathExists on the real unit (needs the module
+unloaded; a throwaway unit showed systemd skipping it with 0 restarts), the
+patched discord on the laptop and wonudesktop (same derivation, never run
+there), and body/face tracking (not attempted). XCOM 2's 60 fps cap was
+Feral's frame smoothing in a user INI, outside this repo; it now runs above 60.
+
 nixpkgs bump for Headscale 0.28.0 -> 0.29.8 (2026-12): both nixpkgs inputs on
 nixos-26.05 02c2b5b, for 0.29.8's fix that Tailscale 1.106 clients (the current
 macOS app) need to reach older peers. The server RUNS it: generation 66,

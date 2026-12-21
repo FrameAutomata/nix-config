@@ -12,7 +12,10 @@
   # Audio is modules/common/audio.nix rather than inline: the server's TV seat
   # (hosts/wheezertbts/tv.nix) wants the same PipeWire stack and none of the
   # rest of this file.
-  imports = [ ../common/audio.nix ];
+  imports = [
+    ../common/audio.nix
+    ./noise-suppression.nix
+  ];
 
   services.xserver.enable = true;
   services.displayManager.sddm.enable = true;
