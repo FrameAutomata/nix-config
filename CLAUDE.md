@@ -133,7 +133,11 @@ host NOT administered by the person using it, NOT yet installed).
   principled (unlike the laptop): enrolling a host key is step 1 of samba
   mounts. Also pending: homelab.household.members handle if they want a share
 - All three workstations share the nixpkgs-workstation input; the server has its own
-  nixpkgs. Never `nix flake update` bare — it moves everything. Update by name.
+  nixpkgs. Exception: zed-editor alone comes from nixpkgs-unstable (flake.nix
+  zedFromUnstable overlay, frame-automata + frame-automobile only — 26.05 takes
+  no Zed feature releases); keep it a single-package overlay of unstable's own
+  cached build, not callPackage against our pkgs (Zed would compile from source).
+  Never `nix flake update` bare — it moves everything. Update by name.
 - modules/homelab/ — options + service modules (homelab.services.<name>)
 - modules/homelab/services/millhand.nix — every household member's Millhand
   job board behind ONE vhost (jobs.<baseDomain>): oauth2-proxy signs people
@@ -274,7 +278,7 @@ host NOT administered by the person using it, NOT yet installed).
   live in flake.nix and not in YAML. It does NOT build host closures: three
   NixOS closures do not fit a GitHub runner's disk, so that stays a local gate
   on frame-automata before a switch
-- .github/workflows/update-workstations.yml — Sundays, two jobs in sequence,
+- .github/workflows/update-workstations.yml — Sundays, three jobs in sequence,
   each with its own gate and push: `nix flake update claude-desktop` (build
   the host's pkgs.claude-desktop + evaluate every host), then `nix flake update
   nixpkgs-workstation` (build the workstations' claude-desktop, claude-code,
@@ -282,7 +286,10 @@ host NOT administered by the person using it, NOT yet installed).
   libfreenect2, kinect2pipe, plus frame-automata's out-of-tree v4l2loopback
   on linuxPackages_latest; a new workstation pkgs/ entry joins that list;
   evaluate every host, and FAIL if the workstations' Tailscale minor
-  would pass the server's). Pushes to main as github-actions[bot]; Monday's
+  would pass the server's), then `nix flake update nixpkgs-unstable` (zed-editor
+  only; its gate is a cache.nixos.org lookup, NOT a build — an uncached Zed
+  holds the bump, since building it would compile Rust on the runner and on
+  both workstations). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
   GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.
   The server's `nixpkgs` is deliberately NOT bumped there (no autoUpgrade; a
