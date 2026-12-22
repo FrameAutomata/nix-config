@@ -39,13 +39,15 @@ sudo nixos-rebuild switch --rollback             # undo
   host — `audio.nix` is the PipeWire stack the workstations and the TV seat share)
 - `modules/workstation/` — interactive base: Plasma, gaming, nix gc (audio via
   `modules/common/audio.nix`).
-  Four opt-in `dev-*.nix` layers sit on top, imported only by the hosts this
+  Five opt-in `dev-*.nix` layers sit on top, imported only by the hosts this
   repo is deployed from: `dev-tools.nix` (editors, `nixd`, `gh`, `claude-code`,
   `opencode`, direnv, the release check), `dev-databases.nix` (PostgreSQL + ClickHouse
   for Traceway), `dev-android.nix` (Android Studio, `adb`, a JDK — see
-  [Android development](#android-development-the-two-admin-workstations)) and
+  [Android development](#android-development-the-two-admin-workstations)),
   `dev-security.nix` (bug bounty tooling — see
-  [Bug bounty](#bug-bounty-the-two-admin-workstations)).
+  [Bug bounty](#bug-bounty-the-two-admin-workstations)) and
+  `dev-containers.nix` (Docker and Podman — see
+  [Containers](#containers-the-two-admin-workstations)).
   Anything true of *every* interactive machine stays in
   `default.nix`. `surfshark.nix` is opt-in the same way: Surfshark as a
   NetworkManager WireGuard profile, toggled from the network applet
@@ -891,8 +893,9 @@ machine:
   / Steam / browser / LibreOffice base is shared by every interactive machine;
   the editors, terminals, `nixd`, `gh`, `claude-code`, `opencode`, `headroom`, direnv and
   the NixOS-release check live in `dev-tools.nix`, the Traceway databases
-  in `dev-databases.nix`, Android Studio / `adb` in `dev-android.nix`, and the
-  bug bounty tooling in `dev-security.nix`. All
+  in `dev-databases.nix`, Android Studio / `adb` in `dev-android.nix`, the
+  bug bounty tooling in `dev-security.nix`, and Docker / Podman in
+  `dev-containers.nix`. All
   are imported per host, by the two machines this repo is deployed from. The split is admin-vs-not, not desktop-vs-laptop, so
   there is still exactly one place to edit anything true of all three
   workstations.
@@ -1202,6 +1205,41 @@ frontmatter.
   models only work from OpenCode itself. Keep private-program data off them.
 - Burp Community throttles Intruder and has no Collaborator; the MCP extension
   degrades accordingly.
+
+## Containers (the two admin workstations)
+
+`modules/workstation/dev-containers.nix` — imported by `frame-automata` and
+`frame-automobile`, not `wonudesktop` — installs both engines, for different jobs:
+
+| | Docker | Podman |
+| --- | --- | --- |
+| Runs as | root, through the `docker` group | you, no daemon |
+| Use it for | a project's own compose files and scripts | an image you do not trust |
+| Ports below 1024 | yes | no |
+| Compose | `docker compose` | `podman compose` |
+
+Being in the `docker` group is root without a password, for you and for
+anything running as you, agents included. The two engines keep separate images
+and containers. Both run and build arm64
+(`docker buildx build --platform linux/arm64 .`) through qemu, slowly.
+
+**Log out and back in after the first switch**, or `docker` answers
+`permission denied` on the socket: group membership is read at login.
+
+### Things that will bite
+
+- **Published ports answer on 127.0.0.1 only.** Docker's rules bypass the NixOS
+  firewall, so a bare `80:80` would otherwise be open to every network the
+  laptop joins. To reach a container from a phone, write `0.0.0.0:80:80`.
+  Podman's ports do go through the firewall, so they need it opened instead.
+- **A container cannot reach a service on the host**, `host.docker.internal`
+  included: the firewall drops it. Use `--network host`.
+- **The Saturday prune deletes stopped containers**, unused networks, dangling
+  images and build cache, in both engines. Volumes and tagged images stay.
+- **`restart: unless-stopped` waits after a reboot** until the first `docker`
+  command, because the daemon starts on demand.
+- **An upgrade that moves Docker stops running containers.** Only those with a
+  restart policy come back by themselves.
 
 ## Surfshark (the three workstations)
 

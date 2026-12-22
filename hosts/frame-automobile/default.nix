@@ -39,6 +39,7 @@ in
     ../../modules/workstation/dev-databases.nix
     ../../modules/workstation/dev-android.nix
     ../../modules/workstation/dev-security.nix
+    ../../modules/workstation/dev-containers.nix
     ../../modules/workstation/surfshark.nix
     ../../modules/homelab-client
   ];
@@ -95,6 +96,11 @@ in
     extraGroups = [
       "networkmanager"
       "wheel"
+      # Root without a password: the docker socket will bind-mount / into a
+      # privileged container, bypassing the sudo prompt this host otherwise
+      # requires. Granted knowingly; dev-containers.nix has rootless podman for
+      # anything untrusted.
+      "docker"
     ];
   };
 
