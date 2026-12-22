@@ -22,10 +22,13 @@
 #
 # nodejs_22 is not a default-version accident: .nvmrc pins 22.23.2, root
 # package.json declares `engines.node = "22.23.x"`, and .npmrc sets
-# engine-strict=true, so npm hard-fails on any other major. nixpkgs'
-# nodejs_22 happens to be exactly 22.23.2. (Upstream's own Dockerfile builds
-# on node 26, which contradicts its own engines field — follow the manifest,
-# not the image.)
+# engine-strict=true, so npm hard-fails on anything but that MINOR. postPatch
+# widens the pin to the major: the native modules are N-API or built per
+# major ABI, so 22.23 vs 22.24 is no compatibility line, and leaving it would
+# break this build on every 22.x point bump in nixpkgs (it did, at 22.24.0).
+# Only the root package.json pins it; nothing checks process.version at run
+# time. (Upstream's own Dockerfile builds on node 26, which contradicts its
+# own engines field — follow the manifest, not the image.)
 #
 # Of the four native modules, three load fine from the prebuilds npm ships
 # (bcrypt and better-sqlite3 carry glibc .node files; honker is a NAPI blob
@@ -62,6 +65,11 @@ buildNpmPackage (finalAttrs: {
   npmDepsHash = "sha256-QhDSrcdB22jhpnThNpJVUOAr93gsN3f+XvisAXmVfp8=";
 
   nodejs = nodejs_22;
+
+  postPatch = ''
+    substituteInPlace package.json \
+      --replace-fail '"node": "22.23.x"' '"node": "22.x"'
+  '';
 
   nativeBuildInputs = [
     # node-gyp shells out to python3 to configure sharp's binding
