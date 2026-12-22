@@ -646,20 +646,27 @@ workstations and they never drift apart.
 
 ```sh
 nix flake update nixpkgs-workstation   # both workstations
+nix flake update nixpkgs-unstable      # zed-editor only, on the two dev-tools hosts
 nix flake update nixpkgs               # server only
 ```
+
+Zed is the one exception to that input: 26.05 takes no Zed feature releases,
+so `flake.nix`'s `zedFromUnstable` overlay hands this host and the laptop
+nixos-unstable's cached build of `zed-editor`, and nothing else from unstable.
 
 It auto-upgrades weekly from `github:FrameAutomata/nix-config#frame-automata`,
 so deploying is pushing and the running system always matches a commit.
 
 Updates arrive by that same path: every Sunday the `update workstation inputs`
-workflow bumps `claude-desktop`, then `nixpkgs-workstation`, each in its own
-job that gates it (builds what nixpkgs' CI never built, evaluates every host)
-and pushes the lock to `main`, ahead of Monday's upgrade on the workstations.
-The nixpkgs job also refuses to put the workstations on a newer Tailscale
-minor than the server's; when it fails for that, bump `nixpkgs` and switch the
-server, and the next run goes through. The server's `nixpkgs` stays a manual
-bump. For a Claude Desktop release mid-week, run it from the Actions tab (or
+workflow bumps `claude-desktop`, then `nixpkgs-workstation`, then
+`nixpkgs-unstable`, each in its own job that gates it (builds what nixpkgs' CI
+never built, evaluates every host) and pushes the lock to `main`, ahead of
+Monday's upgrade on the workstations. The nixpkgs job also refuses to put the
+workstations on a newer Tailscale minor than the server's; when it fails for
+that, bump `nixpkgs` and switch the server, and the next run goes through. The
+unstable job fails, holding its bump, while Hydra has no cached `zed-editor`
+for it, rather than letting Monday's upgrade compile Zed. The server's
+`nixpkgs` stays a manual bump. For a Claude Desktop release mid-week, run it from the Actions tab (or
 `gh workflow run update-workstations.yml`), then `git pull` and rebuild. The
 app's own updater cannot work here; the Nix store is read-only.
 

@@ -22,7 +22,7 @@
 {
   environment.systemPackages = with pkgs; [
     neovim
-    zed-editor
+    zed-editor # nixos-unstable's, via flake.nix zedFromUnstable
     code-cursor
     ghostty
     gh

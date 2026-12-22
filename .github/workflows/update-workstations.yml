@@ -1,5 +1,5 @@
 # Keeps the workstations' inputs current: claude-desktop, then
-# nixpkgs-workstation. The workstations' system.autoUpgrade builds from main's
+# nixpkgs-workstation, then nixpkgs-unstable (zed-editor only). The workstations' system.autoUpgrade builds from main's
 # flake.lock and never updates it, so a lock bump that is not on main never
 # reaches them — this lands one on main before the Monday 02:00
 # America/Chicago upgrade picks it up. The server's `nixpkgs` is NOT bumped
@@ -174,4 +174,61 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "flake.lock: bump nixpkgs-workstation $OLD -> $new" -- flake.lock
+          git push origin HEAD:main
+
+  nixpkgs-unstable:
+    # Last, for the same reason nixpkgs-workstation follows claude-desktop.
+    needs: nixpkgs-workstation
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Current version
+        id: old
+        run: |
+          echo "version=$(nix eval --raw .#nixosConfigurations.frame-automata.pkgs.zed-editor.version)" >> "$GITHUB_OUTPUT"
+
+      - name: Update the input
+        id: update
+        run: |
+          nix flake update nixpkgs-unstable
+          if git diff --quiet flake.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Checks the cache instead of building: the channel can advance while
+      # Hydra's zed-editor build failed, and then Monday's upgrade would
+      # compile Zed's Rust on both workstations (and this runner would run out
+      # of time or disk first). Not cached means hold the bump a week.
+      - name: Gate
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          zed=$(nix eval --raw .#nixosConfigurations.frame-automata.pkgs.zed-editor.outPath)
+          if ! nix path-info --store https://cache.nixos.org "$zed" > /dev/null; then
+            echo "::error::$zed is not in cache.nixos.org; holding the nixpkgs-unstable bump."
+            exit 1
+          fi
+          hosts=$(nix eval --raw .#checks.x86_64-linux --apply \
+            'cs: with builtins; concatStringsSep " " (filter (n: match "host-.*" n != null) (attrNames cs))')
+          echo "evaluating: $hosts"
+          # shellcheck disable=SC2046
+          nix build --dry-run --no-link \
+            $(for h in $hosts; do printf '.#checks.x86_64-linux.%s ' "$h"; done)
+
+      - name: Commit and push
+        if: steps.update.outputs.changed == 'true'
+        env:
+          OLD: ${{ steps.old.outputs.version }}
+        run: |
+          new=$(nix eval --raw .#nixosConfigurations.frame-automata.pkgs.zed-editor.version)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "flake.lock: bump nixpkgs-unstable (zed-editor $OLD -> $new)" -- flake.lock
           git push origin HEAD:main

@@ -18,6 +18,12 @@
     # the other. Update just it with `nix flake update nixpkgs-workstation`.
     nixpkgs-workstation.url = "github:nixos/nixpkgs/nixos-26.05";
 
+    # zed-editor ONLY, on the two hosts that load dev-tools.nix (see
+    # zedFromUnstable below): 26.05 takes no Zed feature releases (1.25.3
+    # there vs 1.32.0 here, 2026-12). Not a general unstable channel for the
+    # workstations. update-workstations.yml bumps it in its own job.
+    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
+
     # Both of these expose `overlays.default` as `final.callPackage ./package.nix`,
     # so they build against OUR nixpkgs and their own nixpkgs input is dead
     # weight — hence `follows` on both. It also means claude-code.cachix.org can
@@ -58,6 +64,7 @@
       self,
       nixpkgs,
       nixpkgs-workstation,
+      nixpkgs-unstable,
       agenix,
       claude-code,
       claude-desktop,
@@ -174,6 +181,19 @@
         claude-desktop.nixosModules.default
         { nixpkgs.overlays = [ claude-desktop.overlays.default ]; }
       ];
+
+      # For the two hosts that import modules/workstation/dev-tools.nix.
+      # Unstable's own build (legacyPackages), NOT callPackage against the
+      # host's pkgs: that build is the one Hydra caches, while Zed built
+      # against 26.05 would compile its Rust from source on every bump. The
+      # cost is unstable's glibc/mesa/etc. in the closure beside the host's.
+      zedFromUnstable = {
+        nixpkgs.overlays = [
+          (final: prev: {
+            zed-editor = nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system}.zed-editor;
+          })
+        ];
+      };
     in
     {
       nixosConfigurations = {
@@ -203,6 +223,7 @@
             ./hosts/frame-automata
             agenix.nixosModules.default
             shared
+            zedFromUnstable
           ]
           ++ claudeDesktop;
         };
@@ -216,6 +237,7 @@
           modules = [
             ./hosts/frame-automobile
             shared
+            zedFromUnstable
           ]
           ++ claudeDesktop;
         };
