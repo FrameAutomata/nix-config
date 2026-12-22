@@ -91,6 +91,7 @@
         # Not callPackage: its .override would know only this file's arguments
         # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
         discord = prev.discord.overrideAttrs (import ./pkgs/discord);
+        burpsuite = final.callPackage ./pkgs/burpsuite { inherit (prev) burpsuite; };
       };
 
       # Hosts whose hardware-configuration.nix is still the placeholder throw,
@@ -131,8 +132,8 @@
       # modules/workstation/dev-tools.nix), so checks.headroom covers the
       # server build only. That gap is empty while both inputs sit on the same
       # branch and reopens the day `nixpkgs` gets pinned again — a workstation
-      # rebuild is what catches it, not CI. discord, libfreenect2 and
-      # kinect2pipe ship only to workstations, so their checks build them
+      # rebuild is what catches it, not CI. discord, burpsuite, libfreenect2
+      # and kinect2pipe ship only to workstations, so their checks build them
       # against an input no host takes them from; the copies the workstations
       # install are built by update-workstations.yml's gate.
       #

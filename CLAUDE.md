@@ -277,23 +277,33 @@ host NOT administered by the person using it, NOT yet installed).
   live in flake.nix and not in YAML. It does NOT build host closures: three
   NixOS closures do not fit a GitHub runner's disk, so that stays a local gate
   on frame-automata before a switch
-- .github/workflows/update-workstations.yml — Sundays, three jobs in sequence,
+- pkgs/burpsuite — nixpkgs' burpsuite re-pinned to PortSwigger's current Stable
+  (pin.json, written by update.sh) and run on jdk25, the version PortSwigger
+  bundles. An override of the functions the package is CALLED with, because its
+  version and jar are `let` bindings. --suppress-jre-check is there because
+  Burp's "not been fully tested" check goes by java.vendor, not version (nixpkgs'
+  OpenJDK says "N/A"); do NOT swap in 26.05's corretto25/temurin-bin-25 to
+  satisfy it, both lack the CVE-2026-114938 fix. Drop it if nixpkgs' release
+  branch starts following Burp's releases
+- .github/workflows/update-workstations.yml — Sundays, four jobs in sequence,
   each with its own gate and push: `nix flake update claude-desktop` (build
   the host's pkgs.claude-desktop + evaluate every host), then `nix flake update
   nixpkgs-workstation` (build the workstations' claude-desktop, claude-code,
   headroom and the other non-Hydra packages they install: patched discord,
-  libfreenect2, kinect2pipe, plus frame-automata's out-of-tree v4l2loopback
+  burpsuite, libfreenect2, kinect2pipe, plus frame-automata's out-of-tree v4l2loopback
   on linuxPackages_latest; a new workstation pkgs/ entry joins that list;
   evaluate every host, and FAIL if the workstations' Tailscale minor
   would pass the server's), then `nix flake update nixpkgs-unstable` (zed-editor
   only; its gate is a cache.nixos.org lookup, NOT a build — an uncached Zed
   holds the bump, since building it would compile Rust on the runner and on
-  both workstations). Pushes to main as github-actions[bot]; Monday's
+  both workstations), then pkgs/burpsuite/update.sh (commits pin.json, not the
+  lock; builds the workstations' burpsuite, which checks the jar against
+  PortSwigger's published checksum). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
   GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.
   The server's `nixpkgs` is deliberately NOT bumped there (no autoUpgrade; a
   lock it is not running would ride along on its next unrelated switch).
-  Expect those bot lock commits on main; pull before bumping other inputs
+  Expect those bot commits on main; pull before bumping other inputs
   locally
 - The flake exports overlays.default, packages, checks, formatter and
   devShells alongside nixosConfigurations. pkgs/* rides `ourPackages`, one
@@ -302,6 +312,14 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Burp Suite pin (pkgs/burpsuite, branch burpsuite-pin): 2026.12.4 on jdk25,
+built for frame-automata and frame-automobile (one store path), NOT switched on
+either. Run headless on frame-automata with a throwaway home: the packaged
+wrapper reaches the licence prompt with no JRE notice, and the bundled Chromium
+159 finds every library in the FHS env. update.sh was run against an older, a
+current and a newer pin and two bad responses. NOT verified: the GUI, the
+bundled browser actually opening, and the workflow's burpsuite job.
+
 Docker + Podman (modules/workstation/dev-containers.nix, branch
 docker-and-podman, supersedes the unmerged workstation-docker): written and
 built for frame-automata and frame-automobile, NOT switched on either. Run in

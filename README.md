@@ -662,9 +662,9 @@ so deploying is pushing and the running system always matches a commit.
 
 Updates arrive by that same path: every Sunday the `update workstation inputs`
 workflow bumps `claude-desktop`, then `nixpkgs-workstation`, then
-`nixpkgs-unstable`, each in its own job that gates it (builds what nixpkgs' CI
-never built, evaluates every host) and pushes the lock to `main`, ahead of
-Monday's upgrade on the workstations. The nixpkgs job also refuses to put the
+`nixpkgs-unstable`, then Burp Suite's pin, each in its own job that gates it
+(builds what nixpkgs' CI never built, evaluates every host) and pushes the bump
+to `main`, ahead of Monday's upgrade on the workstations. The nixpkgs job also refuses to put the
 workstations on a newer Tailscale minor than the server's; when it fails for
 that, bump `nixpkgs` and switch the server, and the next run goes through. The
 unstable job fails, holding its bump, while Hydra has no cached `zed-editor`
@@ -1142,13 +1142,24 @@ claude'`). Anything that works in a terminal works there with no further setup.
 `frame-automobile`, not `wonudesktop` — puts the binaries an agent shells out
 to on PATH: recon (`subfinder`, `dnsx`, `httpx`, `katana`, `gau`, `ffuf`,
 `arjun`, `nuclei`, `interactsh-client`), source review (`semgrep`, `codeql`,
-`trufflehog`, `gitleaks`), Burp Suite (Community unless you hold a licence),
+`trufflehog`, `gitleaks`), Burp Suite (Community unless you hold a licence;
+versioned here, below),
 `jq`, `python3`, SecLists at `/run/current-system/sw/share/wordlists/seclists`,
 ZAP and `claude-via`.
 
 MCP registrations, ZAP's add-on and nuclei's templates are **not declared**:
 each tool installs and updates its own copy under `~/.claude`, `~/.ZAP` or
 `~/nuclei-templates`, and a store copy would be read-only to it.
+
+**Burp Suite's version is this repo's**, not nixpkgs': `pkgs/burpsuite` pins
+PortSwigger's current Stable release and runs it on Java 25, the version
+PortSwigger bundles, because 26.05 stays on 2026.4.3 and Java 21. The Sunday
+workflow moves the pin; mid-week, run `pkgs/burpsuite/update.sh`, commit
+`pin.json` and rebuild. Burp's own updater is off, since the store is read-only,
+and so is its "not been fully tested on this platform" notice, which objects to
+any Java built by nixpkgs whatever its version. Nothing here says when
+PortSwigger changes the Java it bundles; its release notes do, and the match is
+`jdk25` in `pkgs/burpsuite/default.nix`.
 
 ### First run — none of this is declarative
 
