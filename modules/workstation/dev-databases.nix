@@ -1,9 +1,8 @@
-# PostgreSQL + ClickHouse for Traceway backend work. That project's
-# `transactional_pg telemetry_ch` build is the one deployment shape its own
-# tooling cannot exercise on these hosts: docker-compose*.yml and
-# scripts/test-backend-pgch.sh both want a container runtime, and neither
-# workstation has docker or podman. Running the two databases as ordinary NixOS
-# services costs less than adding one.
+# PostgreSQL + ClickHouse for Traceway backend work: what a backend run from a
+# terminal or a debugger dials for its `transactional_pg telemetry_ch` build.
+# The project's own docker-compose*.yml and scripts/test-backend-pgch.sh run on
+# dev-containers.nix, but they rebuild an image per change and compose does not
+# publish either database to the host.
 #
 # Imported by frame-automata and frame-automobile rather than by
 # modules/workstation/default.nix, which every workstation takes: this is

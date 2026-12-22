@@ -218,7 +218,15 @@ host NOT administered by the person using it, NOT yet installed).
   seclists, `claude-via` for running Claude Code on OpenRouter/OpenCode models;
   MCP registrations are per-user ~/.claude state, NOT declared — a store copy
   would be read-only to the tool that updates them; API keys live in
-  ~/.config/claude-via/*.token, read at run time, never in the store) — keep ALL
+  ~/.config/claude-via/*.token, read at run time, never in the store) and
+  dev-containers.nix (rootful docker, socket-activated, `docker` group granted in
+  each host's extraGroups = passwordless root, taken knowingly; rootless podman;
+  arm64 binfmt. Load-bearing: BOTH loopback keys in daemon.settings (`ip` covers
+  only the default bridge, not compose's networks, and docker bypasses the NixOS
+  firewall); compose reaches podman via containers.conf compose_providers, NOT
+  podman.extraPackages, which compiles podman from source at every bump; podman's
+  prune is a USER timer because podman.autoPrune only sees root's storage;
+  preferStaticEmulators, or arm64 works on the host and fails in builds) — keep ALL
   off wonudesktop;
   a host's own systemPackages is for that machine alone (laptop:
   keyd; power.nix: powertop/turbostat; wonudesktop: heroic/lutris/protonup-qt).
@@ -294,6 +302,21 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Docker + Podman (modules/workstation/dev-containers.nix, branch
+docker-and-podman, supersedes the unmerged workstation-docker): written and
+built for frame-automata and frame-automobile, NOT switched on either. Run in
+NixOS VMs with the module as written (Docker 29.10.1, Podman 5.8.11, the hosts'
+linuxPackages_latest): a bare `-p` and a bare compose port listen on 127.0.0.1
+only and a second VM is refused, while 0.0.0.0 gets past the closed firewall;
+port 80 and --privileged; rootless podman, `podman compose`, podman's ports held
+by the firewall; both prunes (stopped containers go, volumes and running ones
+stay); restart policies waiting for the socket after a reboot; arm64 in docker,
+podman and a buildx build. A control VM with default-network-opts removed
+exposed the compose port, and without preferStaticEmulators it failed
+arm64 in a container, so neither line is decoration. NOT verified: anything on
+the real machines, i.e. Traceway's compose files and test-backend-pgch.sh,
+container DNS with the tailnet up, and containers behind Surfshark (laptop).
+
 Krisp / RNNoise / Kinect (branch krisp-xcom-kinect): frame-automata RUNS it,
 switched and rebooted 2026-12-21 (nixpkgs-workstation 12-18, kernel 7.3.9).
 Verified there after the reboot: v4l2loopback loads at boot (video10
