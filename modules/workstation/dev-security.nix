@@ -106,6 +106,9 @@ in
     zap
 
     jq
+    # The rate guard hook in a bug bounty program folder runs on it, and fails
+    # closed: without it every shell command in that folder is blocked.
+    python3
     claudeVia
   ];
 

@@ -216,10 +216,10 @@ host NOT administered by the person using it, NOT yet installed).
   ~/Android/Sdk, NOT androidenv — read-only store SDK can't satisfy a project's
   compileSdk) and dev-security.nix (bug bounty: recon/SAST binaries, burpsuite, zap,
   seclists, `claude-via` for running Claude Code on OpenRouter/OpenCode models;
-  skills and plugins ride templates/bug-bounty/; MCP registrations are
-  per-user ~/.claude state, NOT declared — a store copy would be read-only to
-  the tool that updates them; API keys live in ~/.config/claude-via/*.token,
-  read at run time, never in the store) — keep ALL off wonudesktop;
+  MCP registrations are per-user ~/.claude state, NOT declared — a store copy
+  would be read-only to the tool that updates them; API keys live in
+  ~/.config/claude-via/*.token, read at run time, never in the store) — keep ALL
+  off wonudesktop;
   a host's own systemPackages is for that machine alone (laptop:
   keyd; power.nix: powertop/turbostat; wonudesktop: heroic/lutris/protonup-qt).
   Not in nixpkgs -> pkgs/<name>/ + a line in the flake's `ourPackages` overlay.
@@ -263,15 +263,6 @@ host NOT administered by the person using it, NOT yet installed).
   modules/workstation/noise-suppression.nix = an RNNoise filter-chain source,
   "Noise Canceling source", passive, following the default mic; kept out of
   common/audio.nix because the TV seat imports that
-- templates/bug-bounty/ — the per-program bug bounty folder (scope hook,
-  permission rules, seven Trail of Bits plugins, validate-finding,
-  report-writing), copied out with `cp -r`; nothing builds or imports it.
-  NOT a flake `templates` output: `nix flake init` drops the executable bit,
-  and the semgrep workflow runs scripts/run-scans.sh directly. The plugins are
-  upstream copies with `Bash` stripped from `allowed-tools` — redo that on
-  every update (THIRD-PARTY.md). Its CLAUDE.md and two skills load as nested
-  context when Claude edits files under it here; they are rules for hunting
-  sessions, not for this repo
 - site.nix + modules/notify.nix — shared by all four hosts; edit once, not four times
 - .github/workflows/ci.yml — three jobs (nixfmt, evaluate the three installed
   hosts, build every ourPackages entry). Each drives the flake's `checks`, so the rules
