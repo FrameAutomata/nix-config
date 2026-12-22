@@ -58,9 +58,6 @@ sudo nixos-rebuild switch --rollback             # undo
   (`homelab.services.<name>`); services register their reverse-proxy vhost
   in `homelab.nginx.internal`, whose optional `dashboard` field doubles as
   the Homepage tile registry
-- `templates/bug-bounty/` — the per-program project folder for bug bounty work,
-  copied out once per program; not built or imported by anything — see
-  [Bug bounty](#bug-bounty-the-two-admin-workstations)
 
 ## Household storage & privacy model
 
@@ -1143,35 +1140,16 @@ claude'`). Anything that works in a terminal works there with no further setup.
 to on PATH: recon (`subfinder`, `dnsx`, `httpx`, `katana`, `gau`, `ffuf`,
 `arjun`, `nuclei`, `interactsh-client`), source review (`semgrep`, `codeql`,
 `trufflehog`, `gitleaks`), Burp Suite (Community unless you hold a licence),
-`jq`, SecLists at `/run/current-system/sw/share/wordlists/seclists`, ZAP
-and `claude-via`.
+`jq`, `python3`, SecLists at `/run/current-system/sw/share/wordlists/seclists`,
+ZAP and `claude-via`.
 
-What steers the agent comes in two halves. Skills, plugins, permission rules
-and the scope hook live in `templates/bug-bounty/`, which is copied with `cp -r`
-once per program, so each program gets a writable folder of its own. MCP
-registrations, ZAP's add-on and nuclei's templates are **not declared**: each
-tool installs and updates its own copy under `~/.claude`, `~/.ZAP` or
-`~/nuclei-templates`, and a store copy would be read-only to it. That half is
-below.
+MCP registrations, ZAP's add-on and nuclei's templates are **not declared**:
+each tool installs and updates its own copy under `~/.claude`, `~/.ZAP` or
+`~/nuclei-templates`, and a store copy would be read-only to it.
 
 ### First run — none of this is declarative
 
-1. **Skills.** Nothing to install: `templates/bug-bounty/` carries seven Trail
-   of Bits plugins in its `.claude/skills/`, which Claude Code 2.1.157+ loads
-   from a program's copy once that folder is trusted, plus its own
-   `validate-finding` and `report-writing` skills. Its README says how to start
-   a program; `THIRD-PARTY.md` says what is in it and how to update it. Do NOT
-   also add `trailofbits/skills` from the
-   marketplace: a marketplace copy outranks the template's, and brings back
-   the pre-approved `Bash` the template's copy removes. Not installed:
-   `shuvonsec/claude-bug-bounty` (now `AwareXone/Agentic-Bug-Hunter`), whose
-   `/spray` credential-attack pipeline and `/autopilot --yolo` rely on scope
-   rules the agent is asked to follow, not a fence; only its report-writing
-   skill was adapted. OpenCode loads the plugins' `SKILL.md` files as plain
-   skills, not their commands, agents or hooks: `insecure-defaults` (commands
-   only) is absent there, and `fp-check`'s skill loads though the template
-   turns it off.
-2. **ZAP MCP.** ZAP → Marketplace → *MCP Integration* → Install; Options → MCP
+1. **ZAP MCP.** ZAP → Marketplace → *MCP Integration* → Install; Options → MCP
    Integration → Enable, Generate a key. Then:
    ```
    claude mcp add --scope user --transport http zap https://localhost:8282 \
@@ -1181,23 +1159,18 @@ below.
    fails over https, untick it and use `http://`. Never expose 8282 beyond
    localhost — its CORS policy allows any origin. Not yet run against this
    ZAP.
-3. **Burp MCP.** Burp → Extensions → BApp Store → *MCP Server*; enable it in
+2. **Burp MCP.** Burp → Extensions → BApp Store → *MCP Server*; enable it in
    its MCP tab (listens on `127.0.0.1:9876`). Register it the same way with
    `claude mcp add --scope user --transport http burp http://127.0.0.1:9876/mcp`
    (or SSE at the root URL, per the extension tab). This is the one that can
    send a single edited request; ZAP's tool set cannot.
-4. **HackerOne.** Read-only, OAuth:
+3. **HackerOne.** Read-only, OAuth:
    ```
    claude mcp add-json hackerone --scope user '{"type":"http","url":"https://hackerone.com/-/v1/mcp","oauth":{"clientId":"d5HEIsfrQSO7rK_z7a0fXDBbKei7VxKj7df3GOQBQ5I","callbackPort":9384}}'
    ```
    then `/mcp` → hackerone → authenticate. Documented for organizations;
    whether a researcher account gets in is unverified.
-5. **Programs that ban scanning.** The template already asks before anything
-   ZAP starts (`mcp__zap__zap_start_*`), Intruder, and `nuclei`, `ffuf`,
-   `katana`, `arjun`, `httpx` and `trufflehog`. For a program that forbids
-   automated scanning, move those entries from `ask` to `deny` in that
-   program's `.claude/settings.json`.
-6. **nuclei templates.** `nuclei -update-templates` once; nuclei keeps them in
+4. **nuclei templates.** `nuclei -update-templates` once; nuclei keeps them in
    `~/nuclei-templates` and updates them itself, which is why no store copy is
    installed.
 
