@@ -25,6 +25,11 @@ in
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
+  services.hardware.openrgb = {
+    enable = true;
+    motherboard = "amd";
+  };
+
   users.users.frame-automata = {
     isNormalUser = true;
     description = "Thomas"; # GECOS, shown on the SDDM login screen
