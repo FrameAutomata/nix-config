@@ -141,6 +141,7 @@ jobs:
             .#nixosConfigurations.frame-automata.pkgs.burpsuite \
             .#nixosConfigurations.frame-automata.pkgs.libfreenect2 \
             .#nixosConfigurations.frame-automata.pkgs.kinect2pipe \
+            .#nixosConfigurations.frame-automata.pkgs.magnitude \
             .#nixosConfigurations.frame-automata.config.boot.kernelPackages.v4l2loopback
           hosts=$(nix eval --raw .#checks.x86_64-linux --apply \
             'cs: with builtins; concatStringsSep " " (filter (n: match "host-.*" n != null) (attrNames cs))')

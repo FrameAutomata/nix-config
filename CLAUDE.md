@@ -234,6 +234,14 @@ host NOT administered by the person using it, NOT yet installed).
   That is the ONLY edit: packages, checks and CI all derive their lists from it.
   Exception: one a workstation installs also joins update-workstations.yml's
   gate list, which builds the workstations' copies.
+- pkgs/magnitude — Magnitude's `cli-only` release plus its `icn-base` engine,
+  both pinned, for the two dev hosts (dev-tools.nix). Load-bearing: the two
+  Bun executables get an interpreter and NO RPATH edit (either segfaults at
+  start otherwise, so no plain autoPatchelf); update-configuration.json is
+  deleted, which turns the self-updater off; the cli/<version>/ path is how it
+  recognises an install. No auto-bump yet. hosts/frame-automata/magnitude.nix =
+  the user unit + :10100 on tailscale0 ONLY; API key and models are
+  ~/.magnitude state. README "Local models"
 - modules/workstation/surfshark.nix — Surfshark on the workstations: a
   NetworkManager WireGuard profile via ensureProfiles, autoconnect OFF, so the
   profile is the toggle (Plasma's network applet / `nmcli connection up
@@ -312,6 +320,13 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Magnitude (branch magnitude): 0.3.51, built, NOT switched on any host. Run on
+frame-automata from the store with a throwaway home: the RX 9070 XT is used
+through Vulkan, and a downloaded Gemma 4 E2B answered a chat request (~139
+tok/s). NOT verified: the user unit, access from the laptop, the browser app, a
+model that fills the VRAM, agent connections, and NVIDIA. Server not done: its
+GTX 1650 (4 GB, Vulkan) and 8 GB RAM are shared with Jellyfin and the TV seat.
+
 Burp Suite pin (pkgs/burpsuite, branch burpsuite-pin): 2026.12.4 on jdk25,
 built for frame-automata and frame-automobile (one store path), NOT switched on
 either. Run headless on frame-automata with a throwaway home: the packaged

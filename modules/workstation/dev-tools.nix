@@ -38,6 +38,7 @@
     opencode
     firefox-devedition
     headroom # pkgs/headroom — context-compression proxy, `headroom wrap claude`
+    magnitude # pkgs/magnitude — local model server; frame-automata runs it
   ];
 
   # direnv + nix-direnv, so a checkout carrying an .envrc drops you into its
