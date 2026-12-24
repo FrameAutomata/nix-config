@@ -9,6 +9,7 @@ in
     ./hardware-configuration.nix
     ./filesystems.nix
     ./kinect.nix
+    ./magnitude.nix
     ../../modules/common
     ../../modules/common/amdgpu.nix
     ../../modules/workstation
@@ -44,7 +45,7 @@ in
     ];
   };
 
-  # modules/common runs sshd and leaves reachability to the host. Nothing is
+  # modules/common runs sshd and leaves reachability to the host. SSH is not
   # opened: this is a personal desktop and the tailnet carries household
   # devices. To reach it from the laptop, give the user an
   # openssh.authorizedKeys.keys entry and open :22 on tailscale0 only.

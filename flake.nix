@@ -88,6 +88,7 @@
         aurral = final.callPackage ./pkgs/aurral { };
         libfreenect2 = final.callPackage ./pkgs/libfreenect2 { };
         kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
+        magnitude = final.callPackage ./pkgs/magnitude { };
         # Not callPackage: its .override would know only this file's arguments
         # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
         discord = prev.discord.overrideAttrs (import ./pkgs/discord);

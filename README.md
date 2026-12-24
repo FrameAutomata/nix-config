@@ -1217,6 +1217,50 @@ frontmatter.
 - Burp Community throttles Intruder and has no Collaborator; the MCP extension
   degrades accordingly.
 
+## Local models (the two admin workstations)
+
+[Magnitude](https://github.com/magnitudedev/magnitude) (`pkgs/magnitude`,
+pinned; its self-updater is removed) runs open models and serves them over
+OpenAI and Anthropic compatible APIs. `frame-automata` runs `magnitude serve` as
+a user unit; the laptop uses that over the tailnet.
+
+### First run — none of this is declarative
+
+On the desktop:
+
+1. Open <http://127.0.0.1:10100>, or use the CLI: `magnitude models recommend`,
+   then `magnitude models pull <model id>`. Models land in `~/.magnitude/models`.
+2. For the laptop: **Settings → Network → Network access** on, and copy the API
+   key. Then `systemctl --user restart magnitude`.
+
+On the laptop, point the agent at `http://<desktop's tailnet IP>:10100`
+(`tailscale ip -4` on the desktop). Use the IP: Magnitude rejects host names it
+does not know, and headscale's MagicDNS names are not `.ts.net`. For OpenCode,
+in `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "provider": {
+    "magnitude": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Magnitude",
+      "options": { "baseURL": "http://<ip>:10100/inference/v1", "apiKey": "<key>" },
+      "models": { "<model id>": { "name": "<model id>" } }
+    }
+  }
+}
+```
+
+### Things that will bite
+
+- **Connections → Claude Code** rewrites `~/.claude/settings.json` so that
+  *all* Claude Code traffic, hosted models included, goes through Magnitude. If
+  `serve` is down, so is Claude Code, until you disconnect.
+- A loaded model keeps its VRAM until it has been idle for an hour. Before a
+  game: **Models → Stop**, or `systemctl --user stop magnitude`.
+- `magnitude` is this repo's pin. To update, see the top of
+  `pkgs/magnitude/default.nix`.
+
 ## Containers (the two admin workstations)
 
 `modules/workstation/dev-containers.nix` — imported by `frame-automata` and
