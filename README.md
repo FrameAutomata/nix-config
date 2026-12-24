@@ -649,13 +649,14 @@ workstations and they never drift apart.
 
 ```sh
 nix flake update nixpkgs-workstation   # both workstations
-nix flake update nixpkgs-unstable      # zed-editor only, on the two dev-tools hosts
+nix flake update nixpkgs-unstable      # zed-editor and opencode only, on the two dev-tools hosts
 nix flake update nixpkgs               # server only
 ```
 
-Zed is the one exception to that input: 26.05 takes no Zed feature releases,
-so `flake.nix`'s `zedFromUnstable` overlay hands this host and the laptop
-nixos-unstable's cached build of `zed-editor`, and nothing else from unstable.
+Zed and OpenCode are the exceptions to that input: 26.05 takes no Zed feature
+releases and stays on OpenCode 1.x, so `flake.nix`'s `fromUnstable` overlay hands
+this host and the laptop nixos-unstable's cached builds of `zed-editor` and
+`opencode`, and nothing else from unstable.
 
 It auto-upgrades weekly from `github:FrameAutomata/nix-config#frame-automata`,
 so deploying is pushing and the running system always matches a commit.
@@ -668,7 +669,7 @@ to `main`, ahead of Monday's upgrade on the workstations. The nixpkgs job also r
 workstations on a newer Tailscale minor than the server's; when it fails for
 that, bump `nixpkgs` and switch the server, and the next run goes through. The
 unstable job fails, holding its bump, while Hydra has no cached `zed-editor`
-for it, rather than letting Monday's upgrade compile Zed. The server's
+or `opencode` for it, rather than letting Monday's upgrade compile them. The server's
 `nixpkgs` stays a manual bump. For a Claude Desktop release mid-week, run it from the Actions tab (or
 `gh workflow run update-workstations.yml`), then `git pull` and rebuild. The
 app's own updater cannot work here; the Nix store is read-only.
