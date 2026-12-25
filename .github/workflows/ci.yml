@@ -15,8 +15,9 @@
 # catch a package that fails to compile; that stays a local gate on
 # frame-automata before a switch.
 #
-# Action refs are floating. Pin them to commit SHAs if this repo ever takes
-# pull requests from outside.
+# Action refs are commit SHAs because pull requests here can come from the SRE
+# agent's bot (modules/homelab/services/traceway-sre-agent.nix), so their
+# content is not ours to trust. Same pins as update-workstations.yml.
 
 name: CI
 
@@ -37,8 +38,8 @@ concurrency:
   cancel-in-progress: true
 
 # No step here uses the token, so read-only costs nothing — and it is not the
-# repository default on repos created before that default flipped. The action
-# refs above are floating, which is exactly when least privilege matters.
+# repository default on repos created before that default flipped. A pull
+# request's code runs here, which is exactly when least privilege matters.
 permissions:
   contents: read
 
@@ -48,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       # nixfmt --check over every .nix file in the flake. Reproduce a failure
       # locally with the identical command.
       - run: nix build --no-link .#checks.x86_64-linux.formatting
@@ -59,8 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       # --dry-run instantiates without building: it forces each host's whole
       # module system (option types, assertions, mkIf) and stops at the .drv.
       # One nix process for all hosts rather than one each — same work, ~15%
@@ -79,10 +80,11 @@ jobs:
   packages:
     name: build packages
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The Traceway trio compiles Go, Node and Rust from nothing on every run.
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       # The derivations this repo owns, read out of the packages output rather
       # than named here. aurral is the one headed for nixpkgs, so a green run
       # is evidence for that PR: it proves the derivation builds from a cold

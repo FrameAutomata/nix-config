@@ -15,9 +15,17 @@
 # manual `nixos-rebuild` from a checkout would downgrade back to the lock.
 #
 # This pushes to main, which deploys to both workstations, so it gates itself:
-# a GITHUB_TOKEN push triggers no other workflow, so ci.yml never sees it.
-# For the same reason the action refs are pinned to SHAs here, unlike ci.yml —
-# a floating ref holding contents: write could put anything on main.
+# ci.yml, when it runs on the push at all, runs after the fact. For the same
+# reason the action refs are pinned to SHAs: a floating ref that can push could
+# put anything on main.
+#
+# The push goes through the deploy key MAIN_DEPLOY_KEY when there is one,
+# because the ruleset that keeps the SRE agent's bot off main keeps
+# GITHUB_TOKEN off it too, and deploy keys can be let through. The key lives in
+# the `main-push` environment, limited to the main branch, so no other branch's
+# workflow can read it. Without a key, checkout falls back to GITHUB_TOKEN,
+# whose pushes trigger no other workflow (a deploy key's do). README "Traceway
+# and its SRE agent".
 
 name: update workstation inputs
 
@@ -27,6 +35,11 @@ on:
     # upgrade window even when GitHub runs schedules late.
     - cron: "17 18 * * 0"
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: Only push an empty commit to main, to prove that this workflow still can
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}
@@ -36,13 +49,33 @@ permissions:
   contents: write
 
 jobs:
-  claude-desktop:
+  # A run with nothing to update pushes nothing and is green either way.
+  test-push:
+    if: ${{ inputs.test_push }}
     runs-on: ubuntu-latest
+    environment: main-push
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "Test that the update workflow can push to main"
+          git push origin HEAD:main
+
+  claude-desktop:
+    if: ${{ !inputs.test_push }}
+    runs-on: ubuntu-latest
+    environment: main-push
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       # The host's pkgs, not the flake's packages output: that is the
@@ -97,13 +130,15 @@ jobs:
     # After claude-desktop so it checks out main with that job's push on it;
     # !cancelled() so a claude-desktop failure does not skip it.
     needs: claude-desktop
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.test_push }}
     runs-on: ubuntu-latest
+    environment: main-push
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
@@ -182,13 +217,15 @@ jobs:
   nixpkgs-unstable:
     # Last, for the same reason nixpkgs-workstation follows claude-desktop.
     needs: nixpkgs-workstation
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.test_push }}
     runs-on: ubuntu-latest
+    environment: main-push
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
@@ -246,13 +283,15 @@ jobs:
   burpsuite:
     # Last, for the same reason nixpkgs-workstation follows claude-desktop.
     needs: nixpkgs-unstable
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.test_push }}
     runs-on: ubuntu-latest
+    environment: main-push
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
