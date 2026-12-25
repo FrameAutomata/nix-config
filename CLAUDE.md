@@ -133,10 +133,11 @@ host NOT administered by the person using it, NOT yet installed).
   principled (unlike the laptop): enrolling a host key is step 1 of samba
   mounts. Also pending: homelab.household.members handle if they want a share
 - All three workstations share the nixpkgs-workstation input; the server has its own
-  nixpkgs. Exception: zed-editor alone comes from nixpkgs-unstable (flake.nix
-  zedFromUnstable overlay, frame-automata + frame-automobile only — 26.05 takes
-  no Zed feature releases); keep it a single-package overlay of unstable's own
-  cached build, not callPackage against our pkgs (Zed would compile from source).
+  nixpkgs. Exception: zed-editor and opencode alone come from nixpkgs-unstable
+  (flake.nix fromUnstable overlay, frame-automata + frame-automobile only —
+  26.05 takes no Zed feature releases and stays on OpenCode 1.x); keep it an
+  overlay of just those two, using unstable's own cached builds, not
+  callPackage against our pkgs (Zed would compile from source).
   Never `nix flake update` bare — it moves everything. Update by name.
 - modules/homelab/ — options + service modules (homelab.services.<name>)
 - modules/homelab/services/millhand.nix — every household member's Millhand
@@ -302,9 +303,9 @@ host NOT administered by the person using it, NOT yet installed).
   on linuxPackages_latest; a new workstation pkgs/ entry joins that list;
   evaluate every host, and FAIL if the workstations' Tailscale minor
   would pass the server's), then `nix flake update nixpkgs-unstable` (zed-editor
-  only; its gate is a cache.nixos.org lookup, NOT a build — an uncached Zed
-  holds the bump, since building it would compile Rust on the runner and on
-  both workstations), then pkgs/burpsuite/update.sh (commits pin.json, not the
+  and opencode only; its gate is a cache.nixos.org lookup, NOT a build — either
+  one uncached holds the bump, since building Zed would compile Rust on the
+  runner and on both workstations), then pkgs/burpsuite/update.sh (commits pin.json, not the
   lock; builds the workstations' burpsuite, which checks the jar against
   PortSwigger's published checksum). Pushes to main as github-actions[bot]; Monday's
   autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a

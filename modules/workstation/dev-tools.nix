@@ -22,7 +22,7 @@
 {
   environment.systemPackages = with pkgs; [
     neovim
-    zed-editor # nixos-unstable's, via flake.nix zedFromUnstable
+    zed-editor # nixos-unstable's, via flake.nix fromUnstable
     code-cursor
     ghostty
     gh
@@ -32,9 +32,8 @@
     # ~/.config/zed/settings.json points it at the flake and disables nil.
     nixd
     claude-code
-    # nixos-26.05 ships 1.x. Upstream's docs mix V1 and V2 config shapes (its
-    # MCP page is V2) and nixpkgs master is on 2.x, so check which major a
-    # config snippet or plugin was written for before copying it.
+    # nixos-unstable's 2.x, via flake.nix fromUnstable. It still reads V1
+    # config, but V1 plugins do not run.
     opencode
     firefox-devedition
     headroom # pkgs/headroom — context-compression proxy, `headroom wrap claude`

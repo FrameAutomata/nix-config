@@ -18,10 +18,11 @@
     # the other. Update just it with `nix flake update nixpkgs-workstation`.
     nixpkgs-workstation.url = "github:nixos/nixpkgs/nixos-26.05";
 
-    # zed-editor ONLY, on the two hosts that load dev-tools.nix (see
-    # zedFromUnstable below): 26.05 takes no Zed feature releases (1.25.3
-    # there vs 1.32.0 here, 2026-12). Not a general unstable channel for the
-    # workstations. update-workstations.yml bumps it in its own job.
+    # zed-editor and opencode ONLY, on the two hosts that load dev-tools.nix
+    # (see fromUnstable below): 26.05 takes no Zed feature releases (1.25.3
+    # there vs 1.32.0 here, 2026-12) and stays on OpenCode 1.x. Not a general
+    # unstable channel for the workstations. update-workstations.yml bumps it
+    # in its own job.
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
 
     # Both of these expose `overlays.default` as `final.callPackage ./package.nix`,
@@ -189,10 +190,13 @@
       # host's pkgs: that build is the one Hydra caches, while Zed built
       # against 26.05 would compile its Rust from source on every bump. The
       # cost is unstable's glibc/mesa/etc. in the closure beside the host's.
-      zedFromUnstable = {
+      fromUnstable = {
         nixpkgs.overlays = [
           (final: prev: {
-            zed-editor = nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system}.zed-editor;
+            inherit (nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system})
+              opencode
+              zed-editor
+              ;
           })
         ];
       };
@@ -225,7 +229,7 @@
             ./hosts/frame-automata
             agenix.nixosModules.default
             shared
-            zedFromUnstable
+            fromUnstable
           ]
           ++ claudeDesktop;
         };
@@ -239,7 +243,7 @@
           modules = [
             ./hosts/frame-automobile
             shared
-            zedFromUnstable
+            fromUnstable
           ]
           ++ claudeDesktop;
         };
