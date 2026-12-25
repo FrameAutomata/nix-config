@@ -7,7 +7,10 @@
 { lib, pkgs, ... }:
 
 {
-  systemd.user.services.magnitude = {
+  # NOT `magnitude.service`: that is the unit old Magnitude releases generated in
+  # ~/.config/systemd/user, and `serve` exits when systemd has one of that name
+  # loaded without a file there — so a unit declared here breaks every start.
+  systemd.user.services.magnitude-serve = {
     description = "Magnitude local model server";
     wantedBy = [ "default.target" ];
     serviceConfig = {
