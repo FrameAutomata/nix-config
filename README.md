@@ -1232,7 +1232,7 @@ On the desktop:
 1. Open <http://127.0.0.1:10100>, or use the CLI: `magnitude models recommend`,
    then `magnitude models pull <model id>`. Models land in `~/.magnitude/models`.
 2. For the laptop: **Settings → Network → Network access** on, and copy the API
-   key. Then `systemctl --user restart magnitude`.
+   key. Then `systemctl --user restart magnitude-serve`.
 
 On the laptop, point the agent at `http://<desktop's tailnet IP>:10100`
 (`tailscale ip -4` on the desktop). Use the IP: Magnitude rejects host names it
@@ -1258,7 +1258,7 @@ in `~/.config/opencode/opencode.json`:
   *all* Claude Code traffic, hosted models included, goes through Magnitude. If
   `serve` is down, so is Claude Code, until you disconnect.
 - A loaded model keeps its VRAM until it has been idle for an hour. Before a
-  game: **Models → Stop**, or `systemctl --user stop magnitude`.
+  game: **Models → Stop**, or `systemctl --user stop magnitude-serve`.
 - `magnitude` is this repo's pin. To update, see the top of
   `pkgs/magnitude/default.nix`.
 

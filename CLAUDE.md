@@ -241,8 +241,9 @@ host NOT administered by the person using it, NOT yet installed).
   start otherwise, so no plain autoPatchelf); update-configuration.json is
   deleted, which turns the self-updater off; the cli/<version>/ path is how it
   recognises an install. No auto-bump yet. hosts/frame-automata/magnitude.nix =
-  the user unit + :10100 on tailscale0 ONLY; API key and models are
-  ~/.magnitude state. README "Local models"
+  the user unit (`magnitude-serve`; never name it `magnitude`, see the file) +
+  :10100 on tailscale0 ONLY; API key and models are ~/.magnitude state. README
+  "Local models"
 - modules/workstation/surfshark.nix — Surfshark on the workstations: a
   NetworkManager WireGuard profile via ensureProfiles, autoconnect OFF, so the
   profile is the toggle (Plasma's network applet / `nmcli connection up
@@ -321,12 +322,15 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
-Magnitude (branch magnitude): 0.3.51, built, NOT switched on any host. Run on
+Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
+started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with
+the module reproduced the failure under the old name and served on loopback,
+with no restarts, under the new one; NOT switched on frame-automata yet. Run on
 frame-automata from the store with a throwaway home: the RX 9070 XT is used
 through Vulkan, and a downloaded Gemma 4 E2B answered a chat request (~139
-tok/s). NOT verified: the user unit, access from the laptop, the browser app, a
-model that fills the VRAM, agent connections, and NVIDIA. Server not done: its
-GTX 1650 (4 GB, Vulkan) and 8 GB RAM are shared with Jellyfin and the TV seat.
+tok/s). NOT verified: the unit on the real desktop, access from the laptop, the
+browser app, a model that fills the VRAM, agent connections, and NVIDIA. Server
+not done: its GTX 1650 (4 GB, Vulkan) and 8 GB RAM are shared with Jellyfin and the TV seat.
 
 Burp Suite pin (pkgs/burpsuite, branch burpsuite-pin): 2026.12.4 on jdk25,
 built for frame-automata and frame-automobile (one store path), NOT switched on
