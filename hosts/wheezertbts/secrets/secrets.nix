@@ -26,4 +26,18 @@ in
   # (modules/homelab/services/millhand.nix): OAUTH2_PROXY_CLIENT_ID,
   # OAUTH2_PROXY_CLIENT_SECRET, OAUTH2_PROXY_COOKIE_SECRET
   "millhand-oauth2.age".publicKeys = all;
+  # Traceway (modules/homelab/services/traceway.nix; README "Traceway and its
+  # SRE agent" has each file's exact contents). The server's EnvironmentFile:
+  # JWT_SECRET, MONITORING_TRACEWAY_URL
+  "traceway-env.age".publicKeys = all;
+  # The first users and projects, read once by an empty database
+  "traceway-bootstrap.age".publicKeys = all;
+  # One `Authorization: Bearer ...` line for the failure hook
+  "traceway-notify.age".publicKeys = all;
+  # EnvironmentFile with OTEL_EXPORTER_OTLP_HEADERS for the job boards
+  "traceway-millhand.age".publicKeys = all;
+  # One EnvironmentFile per SRE agent instance: GH_TOKEN, TRACEWAY_TOKEN and
+  # that tool's model credential
+  "traceway-sre-claude.age".publicKeys = all;
+  "traceway-sre-opencode.age".publicKeys = all;
 }

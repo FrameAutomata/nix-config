@@ -317,6 +317,259 @@ URL from a secret, is Millhand's.)
 Their copy, its secrets and its Actions history are theirs, in their GitHub
 account; beyond the secret step 1 removes, nothing here touches them.
 
+## Traceway and its SRE agent (`wheezertbts`)
+
+[Traceway](https://github.com/tracewayapp/traceway) collects errors at
+`https://traceway.<baseDomain>` (LAN and tailnet only). Three things report to
+it, one project each: failed units on this box (the same hook that pushes to
+ntfy), Traceway itself, and the Millhand boards, although nothing arrives from
+the boards until Millhand has an error reporter and each copy has taken it
+through the template update. Its
+[AI SRE agent](https://github.com/tracewayapp/traceway-ai-sre-agent) polls it,
+lets a coding tool investigate each new error in a git worktree, and opens a
+**draft** pull request or an issue as a bot account. It deploys nothing.
+
+Two agents, because one config takes one coding tool: `claude` (Claude Code on a
+subscription) and `opencode` (OpenCode on an OpenRouter key). A project belongs
+to exactly one of them; to move it, move its `projects` line.
+
+**Neither is switched on by this repo yet.** Do the three parts below in order.
+Part 2 has to be finished before the bot is invited anywhere: a collaborator can
+merge, and both workstations switch to `main` as root every Monday.
+
+### 1. Traceway
+
+1. On frame-automata, make three project tokens (`nix shell nixpkgs#openssl -c
+   openssl rand -hex 24`, like the passwords) and the four secrets. Each token
+   goes in two of the files.
+   ```sh
+   cd hosts/wheezertbts/secrets
+   agenix -e traceway-env.age
+   # JWT_SECRET=<openssl rand -hex 32, the same way>
+   # MONITORING_TRACEWAY_URL=<traceway token>@http://127.0.0.1:8090
+   agenix -e traceway-notify.age
+   # Authorization: Bearer <nix-config token>
+   agenix -e traceway-millhand.age
+   # OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer <millhand token>
+   agenix -e traceway-bootstrap.age
+   ```
+   The last one, whose readonly users are the agents' (no mail is ever sent, so
+   the addresses only have to look like one):
+   ```yaml
+   organization: { name: Homelab, timezone: America/Chicago }
+   users:
+     - { email: <you>, name: <you>, role: owner, password: <yours> }
+     - { email: claude@sre.example, name: claude, role: readonly, password: <one> }
+     - { email: opencode@sre.example, name: opencode, role: readonly, password: <another> }
+   projects:
+     - { name: nix-config, framework: opentelemetry, token: <nix-config token> }
+     - { name: millhand, framework: opentelemetry, token: <millhand token> }
+     - { name: traceway, framework: custom, token: <traceway token> }
+   ```
+   Only an empty database reads it. Later changes are made in the UI, except a
+   project's token (see "Living with it").
+2. In **one** commit, because `main` does not evaluate with only half of it: the
+   four `.age` files and, in `hosts/wheezertbts/default.nix`,
+   ```nix
+   age.secrets.traceway-env.file = ./secrets/traceway-env.age;
+   age.secrets.traceway-bootstrap.file = ./secrets/traceway-bootstrap.age;
+   age.secrets.traceway-notify.file = ./secrets/traceway-notify.age;
+   age.secrets.traceway-millhand.file = ./secrets/traceway-millhand.age;
+   # and under homelab.services:
+   traceway.enable = true;
+   ```
+3. Build the packages on frame-automata and carry them over. Nothing upstream or
+   in a cache has them, and the server would compile Go, Node and Rust on 8 GB:
+   ```sh
+   out=$(nix build --no-link --print-out-paths .#traceway .#traceway-cli .#traceway-sre-agent)
+   nix copy --to file:///tmp/traceway-store $out
+   rsync -a /tmp/traceway-store <admin>@<server>:/tmp/
+   echo $out        # then, on the server, with those three paths:
+   sudo nix copy --no-check-sigs --from file:///tmp/traceway-store <paths>
+   nixos-rebuild dry-build --flake .#wheezertbts   # must not want to build them
+   ```
+   **Again after every `nixpkgs` bump** and every change to these packages,
+   before the server's `test`: either one makes them new builds.
+4. On the server: `test`, a fresh ssh session, `curl
+   https://<baseDomain>/version` (Headscale), then `switch`.
+5. Sign in as the owner. In **each** project: Notifications → a webhook channel
+   to `http://127.0.0.1:2586/traceway?template=traceway`, press Test, then two
+   rules on it, *New Issue* and *Error Regression*. The agent works from the
+   alerts these rules send, so without them it sees nothing. Subscribe the phone
+   to the ntfy topic `traceway`.
+6. Sign in once as each readonly user: Account → new access token, read-only,
+   no expiry. Keep both for part 3.
+7. Check it by reporting a unit that does not exist, twice: `sudo systemctl start
+   homelab-notify@try-one`. That must give two pushes on `homelab`, one on
+   `traceway`, and **one** issue with two occurrences.
+
+### 2. GitHub, before the bot exists
+
+`REPOS` are nix-config, Millhand and the Traceway fork, all under one owner.
+
+1. A deploy key, so that the Sunday update workflow can still push to `main`.
+   The environment is limited to `main` *before* the key goes in, or any branch's
+   workflow could read it. It must be the repo's only deploy key with write
+   access (`gh repo deploy-key list`), since the rules below let all of them pass:
+   ```sh
+   R=FrameAutomata/nix-config
+   echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
+     | gh api -X PUT repos/$R/environments/main-push --input -
+   gh api -X POST repos/$R/environments/main-push/deployment-branch-policies -f name=main
+   ssh-keygen -t ed25519 -N "" -C main-push -f ~/main-push
+   gh repo deploy-key add ~/main-push.pub -R $R --allow-write --title main-push
+   gh secret set MAIN_DEPLOY_KEY -R $R --env main-push < ~/main-push
+   rm ~/main-push ~/main-push.pub
+   ```
+2. Two rulesets on every repo. Only the bot's own branches stay open; an admin
+   passes, and on nix-config the deploy key does too. Requiring an approval
+   instead would not do: the bot's own review would count.
+   ```sh
+   RULES='[{"type":"creation"},{"type":"update"},{"type":"deletion"},{"type":"non_fast_forward"}]'
+   ADMIN='{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}'
+   KEY=',{"actor_id":null,"actor_type":"DeployKey","bypass_mode":"always"}'   # nix-config; elsewhere KEY=
+   echo '{"name":"closed branches","target":"branch","enforcement":"active",
+     "conditions":{"ref_name":{"include":["~ALL"],"exclude":["refs/heads/traceway-sre/**"]}},
+     "bypass_actors":['"$ADMIN$KEY"'],"rules":'"$RULES"'}' | gh api -X POST repos/$R/rulesets --input -
+   echo '{"name":"closed tags","target":"tag","enforcement":"active",
+     "conditions":{"ref_name":{"include":["~ALL"],"exclude":[]}},
+     "bypass_actors":['"$ADMIN"'],"rules":'"$RULES"'}' | gh api -X POST repos/$R/rulesets --input -
+   gh api -X PUT repos/$R/actions/permissions/workflow \
+     -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+   ```
+   Then see whether a Claude Code session can still push its `claude/…` branch.
+   If not, add the Claude GitHub App to the bypass list. Do not exempt those
+   branches: the bot could then add a commit to a pull request about to be merged.
+3. Prove the deploy key: `gh workflow run update-workstations.yml -f
+   test_push=true`, and see the empty commit arrive on `main`. An ordinary run
+   proves nothing, since one with nothing to update pushes nothing and is green.
+4. The fork: sync it with upstream, enable Issues (off by default on a fork, and
+   without them no job starts) and enable Actions.
+5. Create the bot's GitHub account with two-factor login, invite it with write
+   access, and **accept each invitation as the bot**. Its token is a *classic*
+   one with an expiry and only the `public_repo` scope (GitHub has no
+   fine-grained token for a collaborator on a personal account's repos). Never
+   `workflow`: CI runs on its pull requests.
+6. As the bot, on nix-config, confirm that it **cannot** merge a harmless pull
+   request or push to a `claude/…` branch.
+
+### 3. The agent
+
+1. Room first: with the TV playing and a job board open, `free -m` should show
+   about 3500 available. If not, run one agent instead of two. Each one also
+   takes 6 GB of `/` for good (`df -h /`), as a disk of its own, and does not
+   start if that would leave less than 5.
+2. Two more secrets on frame-automata, one per agent. `claude setup-token`
+   prints the first tool's token; give the OpenRouter key a credit limit, which
+   is the only cap on what OpenCode spends:
+   ```sh
+   agenix -e traceway-sre-claude.age
+   # GH_TOKEN=<the bot's token>
+   # TRACEWAY_TOKEN=<the claude user's token>
+   # CLAUDE_CODE_OAUTH_TOKEN=<from claude setup-token>
+   agenix -e traceway-sre-opencode.age
+   # GH_TOKEN=<the bot's token>
+   # TRACEWAY_TOKEN=<the opencode user's token>
+   # OPENROUTER_API_KEY=<key>
+   ```
+3. In one commit with the `.age` files:
+   ```nix
+   age.secrets.traceway-sre-claude.file = ./secrets/traceway-sre-claude.age;
+   age.secrets.traceway-sre-opencode.file = ./secrets/traceway-sre-opencode.age;
+   # and under homelab.services:
+   traceway-sre-agent = {
+     enable = true;
+     git.name = "<bot>";
+     git.email = "<id>+<bot>@users.noreply.github.com";
+     instances.claude = {
+       tool = "claude-code";
+       projects.nix-config.repo = "FrameAutomata/nix-config";
+     };
+     instances.opencode = {
+       tool = "opencode";
+       model = "openrouter/<provider>/<model>";
+       # The fork's tests start on this label, and a second label would start
+       # them again and cancel the first run.
+       labels = [ "ci" ];
+       projects.traceway.repo = "FrameAutomata/traceway";
+     };
+   };
+   ```
+   Start with nix-config alone, then the fork, then
+   `projects.millhand.repo = "FrameAutomata/Millhand"`.
+4. If `nixpkgs` moved since part 1, copy the packages again (part 1, step 3).
+   This changes the firewall, so again `test`, a fresh ssh session, Headscale's
+   `/version`, then `switch`.
+5. `sudo systemctl start traceway-sre-check-claude` must pass. It runs daily and
+   pages when a login has expired, the tool does not start or a push was refused;
+   the agent itself only logs those.
+
+### Living with it
+
+- **Read the whole diff** of a bot pull request, CI-green or not, and check that
+  its last commit is one you expect. The tool reads error text, which can carry
+  instructions somebody else wrote.
+- **Archive the issue in Traceway after merging.** A new occurrence alerts again
+  only for an archived issue.
+- A Traceway fix lands in the fork. It reaches this box only as an upstream
+  release or as a patch in `pkgs/traceway`.
+- *Pause*: `sudo systemctl stop traceway-sre-claude`. A job that is running is
+  dropped, and errors of the last 12 hours are picked up at the next start.
+  **The next switch or reboot starts it again**; to keep it off, take the
+  instance out of the config and switch.
+- *Read a run*: `/var/lib/traceway-sre-claude/logs`, kept 30 days. Why a push was
+  refused: the `refused` files beside it.
+- *It gave up* (one page, unit failed): five starts in six hours, manual ones
+  included. Read its journal, then `sudo systemctl reset-failed
+  traceway-sre-claude` and start it. Any switch does both as well.
+- *Its disk is nearly full* (the daily check says so): restart the agent, which
+  clears old jobs and, if that is not enough, the evidence kept beside the logs.
+  Still full: delete old files in `logs`. Everything it writes is in
+  `/var/lib/traceway-sre-<name>.img`, so it cannot fill the server's disk.
+- *Rotate a token of the agent, or `JWT_SECRET`*: change the `.age`, switch, then
+  `sudo systemctl restart traceway-sre-claude` (or `traceway`): a switch does not
+  restart a unit for a changed secret.
+- *Rotate a project's token*: the database holds it too, and the UI cannot change
+  it. Change it in its two `.age` files and switch. Then `sudo systemctl stop
+  traceway`, open `sudo nix shell nixpkgs#sqlite -c sqlite3
+  /var/lib/private/traceway/traceway.db`, run `UPDATE projects SET
+  token='<new>' WHERE name='<project>';`, and start Traceway (it reports with
+  its own token, and the boards need a restart for theirs). A wrong token pages
+  nobody, the errors just stop arriving, so check the three deployed ones. This
+  must print 200 three times (nix-config, millhand, traceway):
+  ```sh
+  for t in $(sudo grep -hoE '\b[0-9a-f]{48}\b' /run/agenix/traceway-{notify,millhand,env}); do
+    curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $t" \
+      -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8090/api/otel/v1/logs
+  done
+  ```
+- *Revoke at once*: delete the bot's token on GitHub, the access token in
+  Traceway (Account, as that user), or the key at the model provider. Any one
+  stops that agent. After a run that looks hijacked, delete the last two: the
+  coding tool can read both.
+- *Remove*: drop the enable line, switch and reboot. The firewall rules and the
+  mounted images stay until then. State stays in `/var/lib/traceway-sre-*.img`
+  and `/var/lib/private/traceway`.
+- A restore from backup brings back users, projects, tokens and rules but no
+  issues: the telemetry database is not backed up.
+
+### What it can and cannot do
+
+The module's header lists the controls. Tested in a VM: the coding tool cannot
+see the bot's GitHub token, `/run`, or the server's data, cannot change git's own
+files, and reaches Traceway and the public internet but nothing at home. A push
+is refused when it adds a second repository or a submodule, carries one of the
+agent's credentials, or names a private path (`/mnt/media/Private/…`, a person's
+`/home/…`, a job board's folder) that `main` does not already have. The last two
+catch accidents; a determined model could encode either.
+
+A misled tool can still send out its own model credential, its read-only Traceway
+token (useless from outside the house), and anything in Traceway, all projects
+included. So nothing private goes in: a failed unit is reported without its
+instance name (which can be a person's handle) and without journal text, except
+for `btrbk`, the scrub and `influxdb2`. Add a unit to `journalUnits` in
+`services/ntfy.nix` only if its log may be public.
+
 ## Living-room TV (`wheezertbts` → HDMI)
 
 The server's GTX 1650 has an HDMI port and the living-room TV is on the other

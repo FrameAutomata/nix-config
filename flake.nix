@@ -90,6 +90,9 @@
         libfreenect2 = final.callPackage ./pkgs/libfreenect2 { };
         kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
         magnitude = final.callPackage ./pkgs/magnitude { };
+        traceway = final.callPackage ./pkgs/traceway { };
+        traceway-cli = final.callPackage ./pkgs/traceway-cli { };
+        traceway-sre-agent = final.callPackage ./pkgs/traceway-sre-agent { };
         # Not callPackage: its .override would know only this file's arguments
         # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
         discord = prev.discord.overrideAttrs (import ./pkgs/discord);

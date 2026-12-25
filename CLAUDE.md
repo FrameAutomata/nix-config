@@ -178,7 +178,7 @@ host NOT administered by the person using it, NOT yet installed).
   every connect to a dual-stack host) plus IPAddressDeny on the IPv4
   LAN/tailnet/link-local/multicast/broadcast ranges. Loopback is open, so
   every internal vhost and loopback-bound service is reachable (the fix is
-  unix sockets, see the comment on privateNetworks); DNS is left alone only
+  unix sockets, see the comment on privateNetworks in millhand.nix); DNS is left alone only
   because the host's resolvers are public. SystemCallErrorNumber=EPERM there
   is load-bearing: without it LibreOffice's chown is SIGSYS and every résumé
   render dies. Root never runs checkout code: it edits registry files and
@@ -203,6 +203,50 @@ host NOT administered by the person using it, NOT yet installed).
   them is load-bearing: the server has swap, and without it a board at its cap
   swaps into it and is OOM-killed only once that shared swap is full.
   Runbook: README "Millhand job boards"
+- modules/homelab/services/traceway.nix + traceway-sre-agent.nix — Traceway
+  (errors: failed units, the job boards, itself) and its SRE agent, which opens
+  DRAFT PRs and issues as a bot account and never deploys. NOT enabled on any
+  host yet. Runbook, in order, GitHub rules BEFORE the bot is invited: README
+  "Traceway and its SRE agent". pkgs/traceway{,-cli,-sre-agent} are built from
+  source at pinned releases (the first two share one source); no auto-bump, and
+  the agent's own updater must stay off (`run`, never `supervise`). The server
+  builds nothing: after a bump of ITS nixpkgs, copy the three over again first.
+  pkgs/traceway drops self-monitoring METRICS (190 MB a day, no setting for it);
+  its errors travel as traces and stay.
+  Traceway can only bind every interface and tailscale0 is trusted, so its
+  IPAddressDeny=any/Allow=localhost is what keeps :8090 off the tailnet; it also
+  means alert channels reach only this box (ntfy, template=traceway).
+  RestartMode=direct on both: without it systemd 260 runs OnFailure on every
+  automatic restart, so a crash loop pages per restart (millhand-ui@ still does).
+  With it ONLY the start limit pages, so those windows are wide on purpose: a
+  loop slower than the window is silent. The agent is `after` Traceway, never
+  `wants`/`requires`: its restart would start Traceway under the nightly backup.
+  The agent: ASSUME the coding tool obeys whatever an error message says. The
+  daemon holds the bot's token, the tool runs in bubblewrap without it, and what
+  the daemon later runs git on is protected from the tool: each worktree's .git
+  file and the clones' .git are read-only mounts, and the `git` wrapper on the
+  daemon's PATH refuses a worktree holding a nested repository (its config can
+  name a command) or a folder it cannot list (`chmod 111` hides one and git still
+  enters it: that hole was found by review, keep it failing closed). The tool CAN
+  read its own read-only Traceway token. The agent's whole state is a fixed-size
+  image, reserved in full (traceway-sre-disk-<name>): the server has one
+  filesystem, and polling free space cannot stop a tool that fills it in a blink.
+  The sandbox's 64 MB file limit is for the daemon, which reads whole files into
+  memory. Preparation and the wait for Traceway are in the main process, never in
+  ExecStartPre: a switch, and so a rollback, waits for that. The same wrapper refuses a push outside traceway-sre/**, one adding a submodule, or one
+  carrying a credential or a new private path, and leaves a marker the daily
+  traceway-sre-check-<name> pages on. Never put the tool on the real git, `gh` or
+  the daemon's environment, and never give the bot's token the `workflow` scope.
+  The fence is an iptables OUTPUT chain per user (IPAddressDeny cannot open one
+  loopback port); its lines must stay safe to re-run and unable to fail, since one
+  failing line in extraCommands takes the whole firewall down. The agent refuses
+  to start without it. bubblewrap needs the hardening overrides in serviceConfig:
+  do not "restore" ProtectKernelTunables, ProtectKernelLogs or ProtectHostname.
+  allowedCommands stays empty by default: each entry runs code the tool wrote.
+  What reaches Traceway may end up in a public issue: notify.nix sends a unit's
+  name without its instance (a handle) and its journal only for `journalUnits`
+- modules/homelab/hardening.nix — the unit hardening and the private IPv4 ranges
+  that millhand.nix and the Traceway modules share. Plain attrsets, not a module
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —
@@ -281,9 +325,14 @@ host NOT administered by the person using it, NOT yet installed).
   modules/workstation/noise-suppression.nix = an RNNoise filter-chain source,
   "Noise Canceling source", passive, following the default mic; kept out of
   common/audio.nix because the TV seat imports that
-- site.nix + modules/notify.nix — shared by all four hosts; edit once, not four times
+- site.nix + modules/notify.nix — shared by all four hosts; edit once, not four times.
+  notify.nix's `traceway` argument is the server's alone (ntfy.nix passes it);
+  the exception type has no hyphen and the message is constant on purpose, or
+  every failure becomes its own issue. It masks `token=` values: lego logs the
+  DuckDNS token when a renewal fails
 - .github/workflows/ci.yml — three jobs (nixfmt, evaluate the three installed
-  hosts, build every ourPackages entry). Each drives the flake's `checks`, so the rules
+  hosts, build every ourPackages entry). Actions are SHA-pinned, since its pull
+  requests can come from the SRE agent's bot. Each drives the flake's `checks`, so the rules
   live in flake.nix and not in YAML. It does NOT build host closures: three
   NixOS closures do not fit a GitHub runner's disk, so that stays a local gate
   on frame-automata before a switch
@@ -308,9 +357,12 @@ host NOT administered by the person using it, NOT yet installed).
   one uncached holds the bump, since building Zed would compile Rust on the
   runner and on both workstations), then pkgs/burpsuite/update.sh (commits pin.json, not the
   lock; builds the workstations' burpsuite, which checks the jar against
-  PortSwigger's published checksum). Pushes to main as github-actions[bot]; Monday's
-  autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
-  GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.
+  PortSwigger's published checksum). Commits to main as github-actions[bot]; Monday's
+  autoUpgrade then deploys it. Pushes straight to main, so it gates itself and its
+  actions are SHA-pinned. It pushes with the deploy key MAIN_DEPLOY_KEY from the
+  main-only environment `main-push`, or with GITHUB_TOKEN while there is no key;
+  the ruleset that keeps the bot off main stops the latter. `test_push` pushes
+  an empty commit, the only run that proves pushing works.
   The server's `nixpkgs` is deliberately NOT bumped there (no autoUpgrade; a
   lock it is not running would ride along on its next unrelated switch).
   Expect those bot commits on main; pull before bumping other inputs
@@ -322,6 +374,23 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Traceway + SRE agent (branch claude/determined-cray-r198lo): written and built,
+NOT enabled on any host; the three installed hosts differ from main only in the
+ntfy hook. Run in a NixOS VM with the modules as written and stand-ins for the
+coding tool, `gh` and GitHub: a failed unit becomes one issue and one alert, the
+agent turns that into one draft PR, the sandbox and firewall limits in README
+"What it can and cannot do" hold, the refused pushes are refused and paged, a
+full agent disk leaves the server's alone, a reload lets the job finish, a
+Traceway outage does not stop the agent, and a crash loop of either pages once.
+The real Claude Code and OpenCode start inside the sandbox. NOT verified:
+anything against real GitHub (the bot's token, both rulesets, the deploy key,
+`test_push`), a real model investigating a real error, memory use on the 8 GB
+box, the vhost through nginx, the nightly backup with Traceway in it, a real
+`nixos-rebuild switch` or rollback with a job running, and the changed update
+workflow. PENDING MANUAL, in this order: README "Traceway and its SRE agent"
+parts 1 to 3, then an error reporter in Millhand itself (a separate repo),
+without which the boards report nothing.
+
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with
 the module reproduced the failure under the old name and served on loopback,

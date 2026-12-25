@@ -52,6 +52,7 @@
 let
   cfg = config.homelab.services.millhand;
   homelab = config.homelab;
+  inherit (homelab.services) traceway;
   mkSecretOption = import ../secret-option.nix { inherit lib config; };
 
   subdomain = "jobs";
@@ -93,6 +94,13 @@ let
     # nginx every peer is loopback.
     UI_TRUST_LOOPBACK_PEER = "";
   };
+  # Where the board reports its own errors, on `millhand-ui@` alone: the units
+  # that clone, update and provision run code that should never see the token.
+  # Does nothing until a board's checkout carries Millhand's error reporter,
+  # which sends an exception's type and where it was raised, never its message.
+  tracewayEnv = lib.optionalAttrs traceway.enable {
+    OTEL_EXPORTER_OTLP_ENDPOINT = "${traceway.localUrl}/api/otel";
+  };
 
   # The board fetches the postings people paste and runs node and LibreOffice
   # over what it fetched. Millhand guards its own fetch; this covers every
@@ -111,43 +119,7 @@ let
   # refuses loopback; node, LibreOffice, npm and git do not. The fix is
   # serving the board on a unix socket (uvicorn --uds, nginx proxy_pass unix:,
   # curl --unix-socket for the refresh) and then adding "localhost" here.
-  privateNetworks = [
-    "10.0.0.0/8"
-    "172.16.0.0/12"
-    "192.168.0.0/16"
-    "169.254.0.0/16"
-    "100.64.0.0/10"
-    # One-way traffic still reaches every LAN device: Wake-on-LAN, SSDP,
-    # devices that take broadcast commands.
-    "224.0.0.0/4"
-    "255.255.255.255/32"
-  ];
-
-  hardening = {
-    NoNewPrivileges = true;
-    PrivateTmp = true;
-    PrivateDevices = true;
-    ProtectSystem = "strict";
-    ProtectHome = true;
-    ProtectProc = "invisible";
-    ProtectClock = true;
-    ProtectHostname = true;
-    ProtectKernelTunables = true;
-    ProtectKernelModules = true;
-    ProtectKernelLogs = true;
-    ProtectControlGroups = true;
-    RestrictNamespaces = true;
-    RestrictRealtime = true;
-    RestrictSUIDSGID = true;
-    LockPersonality = true;
-    RestrictAddressFamilies = [
-      "AF_INET"
-      "AF_INET6"
-      "AF_UNIX"
-    ];
-    SystemCallArchitectures = "native";
-    UMask = "0077";
-  };
+  inherit (import ../hardening.nix) hardening privateNetworks;
 
   # A board's own identity: one dynamic user per person, its state dir the
   # only thing it can write. boardUser alone is that identity without the
@@ -1141,8 +1113,12 @@ in
         # crash loop would restart forever without ever reaching onFailure.
         startLimitIntervalSec = 300;
         startLimitBurst = 5;
-        environment = uiEnv;
+        environment = uiEnv // tracewayEnv;
         serviceConfig = boardIdentity // {
+          EnvironmentFile = [
+            boardIdentity.EnvironmentFile
+          ]
+          ++ lib.optional traceway.enable traceway.millhandEnvironmentFile;
           WorkingDirectory = checkout;
           ExecStart = lib.concatStringsSep " " [
             (lib.getExe cfg.package)

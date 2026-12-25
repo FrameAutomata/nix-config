@@ -10,6 +10,7 @@
 let
   cfg = config.homelab.services.ntfy;
   homelab = config.homelab;
+  inherit (homelab.services) traceway;
   subdomain = (import ../../../site.nix).ntfySubdomain;
   port = 2586;
   notify = import ../../notify.nix {
@@ -17,6 +18,24 @@ let
     inherit (cfg) notifyOnFailure;
     hostName = config.networking.hostName;
     endpoint = "http://127.0.0.1:${toString port}/${cfg.topic}";
+    traceway =
+      if traceway.enable then
+        {
+          endpoint = "${traceway.localUrl}/api/otel/v1/logs";
+          headerFile = traceway.notifyHeaderFile;
+          journalUnits = [
+            "btrbk-*"
+            "btrfs-scrub-*"
+            "influxdb2"
+          ];
+          # Nowhere to report to, and nothing the agent should fix in itself.
+          exclude = [
+            "traceway"
+            "traceway-sre-*"
+          ];
+        }
+      else
+        null;
   };
 in
 {

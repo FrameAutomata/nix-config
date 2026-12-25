@@ -31,7 +31,9 @@ let
     "printers"
     # the living-room kiosk account (hosts/wheezertbts/tv.nix)
     "tv"
-  ];
+  ]
+  # the SRE agents' accounts (services/traceway-sre-agent.nix)
+  ++ map (name: "traceway-sre-${name}") (lib.attrNames homelab.services.traceway-sre-agent.instances);
 in
 {
   options.homelab.household = {

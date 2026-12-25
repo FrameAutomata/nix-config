@@ -25,5 +25,7 @@
     ./ntfy.nix
     ./welcome.nix
     ./millhand.nix
+    ./traceway.nix
+    ./traceway-sre-agent.nix
   ];
 }
