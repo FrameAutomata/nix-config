@@ -44,6 +44,10 @@ in
     };
     users.groups.${config.homelab.group}.members = [ "jellyfin" ];
 
+    # upstream's TimeoutSec = 15 was too short on 2026-12-27: the nightly backup
+    # stopped Jellyfin and systemd killed it right before its database was copied
+    systemd.services.jellyfin.serviceConfig.TimeoutStopSec = "90s";
+
     homelab.services.backup = {
       statePaths = [ "/var/lib/jellyfin" ];
       quiesceUnits = [ "jellyfin" ];

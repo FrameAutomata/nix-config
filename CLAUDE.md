@@ -410,8 +410,9 @@ planted repository stops the job. The stand-ins once hid a real failure (gh prin
 an empty viewerPermission for an App, not null), so check them against the real
 program. NOT verified: a real draft PR (the VM's was against a stand-in for gh), the
 deploy key's push, the ruleset, and the App's token being refused on main. Found by
-its first run, not fixed yet: Jellyfin has 15 s to stop, and the 04:15 backup's stop
-ended in SIGKILL on 2026-12-27.
+its first run: Jellyfin had 15 s to stop, and the 04:15 backup's stop ended in SIGKILL
+on 2026-12-27. It has 90 s now (jellyfin.nix), NOT verified on the server: another
+SIGKILL at 04:15 means it hangs rather than being slow.
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with
