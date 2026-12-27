@@ -367,13 +367,18 @@ sudo systemctl stop tv-seat && sudo systemctl start getty@tty1
 sudo systemctl reset-failed tv-seat && sudo systemctl start tv-seat
 ```
 
+With the TV off, `tv-seat` runs with nothing in it: Jellyfin and the cast
+target start within a few seconds of the TV coming on. `sway` aborts if a window
+opens while no screen is connected, so they wait for one. To see whether the
+server sees the TV: `cat /sys/class/drm/card*-HDMI-A-1/status`.
+
 After a deploy: `systemctl status tv-seat` (if inactive, `sudo systemctl start
 tv-seat` — `graphical.target` only becomes the default at boot);
 `journalctl -u tv-seat -b`, where `Error on line N` quotes a bad sway config
 line, `Cannot enable HDR on output ...` names which half refused (the renderer
 or the output), and "could not load the Qt platform plugin" means Jellyfin
 Desktop's Wayland QPA did not come up (swap `QT_QPA_PLATFORM` for `--platform
-xcb` on its exec line in `tv.nix`); `loginctl list-sessions` shows `tv` on
+xcb` on its line in `startClients` in `tv.nix`); `loginctl list-sessions` shows `tv` on
 seat0. What the compositor thinks of the output, from ssh:
 
 ```sh

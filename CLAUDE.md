@@ -84,7 +84,11 @@ host NOT administered by the person using it, NOT yet installed).
   Both halves are needed: until 2026-12-26 only the first was there, and every
   switch also started getty@tty1, which conflicts with tv-seat, so the TV lost
   at random. Deploy OVER SSH, never from tty1 (activation starts tv-seat if it
-  is down, which stops a getty there; console -> tty2)
+  is down, which stops a getty there; console -> tty2). sway starts both
+  clients through `tv-clients`, which waits for a connected screen: sway aborts
+  if a window opens with none (swaywm/sway#9489), so a seat started with the TV
+  off used to crash ten times and stay dead. Do NOT put the clients back on
+  bare exec lines until that is fixed upstream
 - hosts/frame-automata/ — desktop; modules/workstation + modules/homelab-client;
   has its own secrets/ dir. keys.nix (repo root) holds admin + one key per host;
   each host's secrets name only admin + that host, so neither can read the
