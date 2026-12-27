@@ -51,6 +51,9 @@ sudo nixos-rebuild switch --rollback             # undo
   Anything true of *every* interactive machine stays in
   `default.nix`. `surfshark.nix` is opt-in the same way: Surfshark as a
   NetworkManager WireGuard profile, toggled from the network applet
+  `traceway-sre-agent.nix`, on the desktop only, investigates the server's
+  failures and opens draft pull requests here — see
+  [Traceway SRE agent](#traceway-sre-agent-frame-automata--wheezertbts)
 - `modules/homelab-client/` — the *using* side: tailnet, ntfy alerts, mounts
 - `modules/notify.nix` — ntfy failure alerts, shared by server and clients
 - `tests/` — VM tests, run by hand (`nix build -L .#checks.x86_64-linux.telemetry-vm`)
@@ -441,6 +444,176 @@ It only requests a page that is public anyway. No logs or metrics go there.
 - Restores bring back accounts, alert rules and channels, not the telemetry.
 - A wrong setting in the collector fails the build, not the service: its config
   is validated when it is built.
+
+## Traceway SRE agent (`frame-automata` → `wheezertbts`)
+
+When a watched unit on the server fails, Traceway opens an Issue (see
+[Alerts](#alerts)). The [Traceway AI SRE Agent](https://github.com/tracewayapp/traceway-ai-sre-agent)
+picks that up on the desktop, has Claude Code investigate it in a checkout of this
+repo, and opens a **draft pull request** with a fix, or an issue with what it found.
+It never deploys: a person reviews, merges and switches.
+
+The module is `modules/workstation/traceway-sre-agent.nix`; which repo, project and
+account is in `hosts/frame-automata/sre-agent.nix`.
+
+### What it can and cannot do
+
+Claude reads log lines, and some of those can be written by strangers. So its
+own rules are not relied on, and it runs in a sandbox where there is nothing to
+take:
+
+| | Claude | the agent around it |
+|---|---|---|
+| GitHub | no access | one-hour tokens for this repo: branches, issues, pull requests |
+| `main`, workflows, settings | no access | refused by GitHub (ruleset, App permissions) |
+| Your Claude login | never sees it; a relay outside adds it | no access |
+| Traceway | read-only, through the same relay | read-only token |
+| This machine's files, secrets, Docker, Nix daemon | not visible | not readable |
+| Network | Anthropic's two message endpoints and Traceway's API | open |
+| Usage | your Claude plan; stops at $5 a run by its own estimate, one run per alert | |
+
+Claude can run two commands of ours besides reading and searching:
+`sre-fmt-check` (what `nix fmt` would change) and `sre-dry-build` (evaluates
+`checks.x86_64-linux.host-wheezertbts` offline, builds nothing). A fix is
+therefore checked for mistakes in Nix, **not** for whether it works.
+
+What it publishes is public the moment it is pushed, draft or not. Private data is
+removed when the server collects its logs ([Traceway](#traceway-wheezertbts)), and
+the agent redacts the text of pull requests and issues again. The changed files
+themselves are not redacted.
+
+### One-time setup
+
+Do these in order. Nothing here is a value to paste into a chat or a commit,
+except the App's ID and name.
+
+1. **Claude login.** It runs on your Claude subscription. First
+   [turn off](https://claude.ai/settings/data-privacy-controls) the use of your data for
+   training, since the agent sends log lines.
+   Then, in a terminal of its own and not inside a Claude Code session, which would
+   record the token:
+
+   ```sh
+   claude setup-token
+   ```
+
+   Copy the token as one line. It works for a year.
+2. **Traceway token.** In Traceway: Account → Personal Access Tokens → New, access
+   **Read only**, no expiration. It starts with `twp_`.
+3. **GitHub App.** [This link](https://github.com/settings/apps/new?name=wheezertbts-sre&url=https%3A%2F%2Fgithub.com%2FFrameAutomata%2Fnix-config&public=false&webhook_active=false&contents=write&issues=write&pull_requests=write)
+   fills in the form: Contents, Issues and Pull requests read and write, nothing
+   else, no webhook. Create it, note the **Client ID**, press *Generate a private
+   key* (it downloads a `.pem`), then *Install App* → *Only select repositories* →
+   `nix-config`.
+4. **Encrypt the three**, on the desktop. Each file holds only the value:
+
+   ```sh
+   cd ~/nix-config/hosts/frame-automata/secrets
+   agenix -e sre-claude-token.age
+   agenix -e sre-traceway-token.age
+   EDITOR='cp /dev/stdin' agenix -e sre-github-app-key.age < ~/Downloads/<app>.*.private-key.pem
+   rm ~/Downloads/<app>.*.private-key.pem
+   ```
+5. **Name the App** in `hosts/frame-automata/sre-agent.nix`: `githubAppId` is the
+   Client ID, `commitName` is `<app>[bot]`, and the number in `commitEmail` comes from
+   `gh api '/users/<app>[bot]' --jq .id`.
+6. Close `main` ([below](#protecting-main)), then switch and run the checks.
+
+### Checking it
+
+```sh
+sudo sre-agent check
+```
+
+goes through every program, login and setting and ends with "0 failed". It asks
+Claude for one word. It says it did not check push
+access: GitHub does not tell an App.
+
+```sh
+echo 'Which systemd units failed on the server in the last 7 days, and is anything in this repo the cause?' > /tmp/task.md
+sudo sre-agent task /tmp/task.md
+```
+
+is a full run that publishes nothing. It prints the answer and `cost_usd` (what the run
+would have cost with an API key; on a subscription it uses up plan limits), and names
+the folder with everything Claude did.
+
+Do both before setting `tracewaySreAgent.autoStart = true;` on a new setup. To test
+the whole path, archive the "alert-test.service failed" Issue in Traceway (an Issue
+alerts once), then on the server:
+
+```sh
+sudo systemctl start alert-test; sudo systemctl reset-failed alert-test
+```
+
+An issue here should follow about three minutes later, saying that nothing is broken.
+Close it as "not planned".
+
+### Running it
+
+- `journalctl -fu traceway-sre-agent` follows it.
+- `sudo sre-agent trigger <hash>` works on one Issue now; the hash is in the
+  Issue's URL. Stop the service first: the two share their records.
+- **It does the same problem once.** Close its issue as "not planned" and it stays
+  quiet about it.
+- **To stop it at once:** `sudo systemctl stop traceway-sre-agent`. To cut it off from
+  GitHub from anywhere, suspend the App in GitHub → Settings → Applications.
+- After changing one of the three secrets, switch and then
+  `sudo systemctl restart traceway-sre-egress traceway-sre-agent`.
+- It looks back 60 minutes, so an alert raised while the desktop was off for longer
+  is not picked up. Use `trigger` for those.
+
+### Protecting `main`
+
+A merge to `main` deploys to the workstations every Monday, so nothing but its
+owner may write there. The weekly update workflow does too, and gets its own key.
+In this order, or its next run fails:
+
+1. **A deploy key**, kept as a secret that only runs on `main` can read:
+
+   ```sh
+   cd "$(mktemp -d)" && ssh-keygen -q -t ed25519 -N "" -C "update-workstations" -f key
+   R=FrameAutomata/nix-config
+   gh repo deploy-key add key.pub -R $R --allow-write --title update-workstations
+   echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
+     | gh api -X PUT repos/$R/environments/main --input -
+   gh api -X POST repos/$R/environments/main/deployment-branch-policies -f name=main
+   gh secret set MAIN_DEPLOY_KEY -R $R --env main < key
+   rm key key.pub
+   ```
+2. **Prove it**: merge the workflow change, then
+   `gh workflow run update-workstations.yml`. All four jobs must pass, and at least one
+   must have pushed; a week with no updates proves nothing.
+3. **Close the branch** to everyone but you and that key:
+
+   ```sh
+   gh api -X POST repos/FrameAutomata/nix-config/rulesets --input - <<'EOF'
+   { "name": "main", "target": "branch", "enforcement": "active",
+     "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+     "rules": [ { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } },
+                { "type": "deletion" }, { "type": "non_fast_forward" } ],
+     "bypass_actors": [
+       { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" },
+       { "actor_id": null, "actor_type": "DeployKey", "bypass_mode": "always" } ] }
+   EOF
+   ```
+
+From then on, `gh pr merge` needs `--admin`, and the website asks you to confirm that
+you bypass the rule. To undo it: GitHub → Settings → Rules.
+
+### Things that will bite
+
+- **"refusing to run git"** in the journal means Claude left a repository of its own
+  inside its working copy. That is how a hijacked run would try to get out, so the
+  job stops there. Read the log in `/var/lib/traceway-sre/logs` before running it again.
+- **"dry build failed: could not fetch an input"**: `flake.lock` on `main` is newer than
+  the desktop's last upgrade. It fixes itself on Monday.
+- It shares your plan's usage limits. With those used up a run fails and is not tried
+  again: use `trigger` later. The Claude token also ends after a year; make a new one
+  and encrypt it again. If someone may have it, remove it in claude.ai → Settings →
+  Claude Code, or log out of all sessions there, which ends every token.
+- The desktop has to be on. Nothing is lost while it is off, since every failure
+  still reaches ntfy directly.
 
 ## Living-room TV (`wheezertbts` → HDMI)
 

@@ -1,0 +1,66 @@
+diff --git a/src/forge/github.rs b/src/forge/github.rs
+index 6bc4eca..3423d0e 100644
+--- a/src/forge/github.rs
++++ b/src/forge/github.rs
+@@ -31,10 +31,24 @@ struct RepoView {
+     name_with_owner: String,
+     #[serde(default)]
+     url: String,
++    /// Empty for a GitHub App: GitHub reports this for people only.
+     #[serde(default)]
+     viewer_permission: String,
+ }
+ 
++impl RepoView {
++    fn push_access(&self) -> Result<String> {
++        match self.viewer_permission.as_str() {
++            known @ ("ADMIN" | "MAINTAIN" | "WRITE") => Ok(known.to_lowercase()),
++            "" => Ok("GitHub App, push access not checked".to_string()),
++            other => bail!(
++                "{} is reachable, but your permission is {other}. Pushing a branch needs WRITE",
++                self.name_with_owner,
++            ),
++        }
++    }
++}
++
+ #[derive(Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ struct PrItem {
+@@ -238,19 +252,7 @@ impl Forge for GithubGh {
+ 
+     async fn check_repo(&self, repo: &Path) -> Result<String> {
+         let view = self.repo_view(repo).await?;
+-        match view.viewer_permission.as_str() {
+-            "ADMIN" | "MAINTAIN" | "WRITE" => {}
+-            other => bail!(
+-                "{} is reachable, but your permission is {}. Pushing a branch needs WRITE",
+-                view.name_with_owner,
+-                if other.is_empty() { "unknown" } else { other }
+-            ),
+-        }
+-        Ok(format!(
+-            "{} ({})",
+-            view.name_with_owner,
+-            view.viewer_permission.to_lowercase()
+-        ))
++        Ok(format!("{} ({})", view.name_with_owner, view.push_access()?))
+     }
+ 
+     async fn find_existing(
+@@ -565,6 +567,15 @@ mod tests {
+         assert_eq!(safe_file_name("..."), "file");
+     }
+ 
++    #[test]
++    fn push_access_accepts_an_app_and_refuses_a_reader() {
++        for (permission, accepted) in [("", true), ("WRITE", true), ("READ", false)] {
++            let printed = format!(r#"{{"nameWithOwner":"o/r","viewerPermission":"{permission}"}}"#);
++            let view: RepoView = serde_json::from_str(&printed).unwrap();
++            assert_eq!(view.push_access().is_ok(), accepted, "{permission}");
++        }
++    }
++
+     #[tokio::test]
+     async fn uploads_assets_to_a_new_and_then_existing_branch() {
+         let dir = tempfile::tempdir().unwrap();

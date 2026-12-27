@@ -61,6 +61,8 @@ in
     };
 
   testScript = traceway.helpers + ''
+    import time
+
     def window():
         return ("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")
 

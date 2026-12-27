@@ -10,6 +10,7 @@ in
     ./filesystems.nix
     ./kinect.nix
     ./magnitude.nix
+    ./sre-agent.nix
     ../../modules/common
     ../../modules/common/amdgpu.nix
     ../../modules/workstation

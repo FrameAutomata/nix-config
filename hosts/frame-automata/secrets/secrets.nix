@@ -21,4 +21,11 @@ in
   # for modules/workstation/surfshark.nix, not the server's and not the
   # laptop's: one key pair per machine. Keep it to that one variable.
   "surfshark-env.age".publicKeys = all;
+  # The three credentials of modules/workstation/traceway-sre-agent.nix, each
+  # file holding nothing but the value: the token `claude setup-token`
+  # prints, the GitHub App's private key as downloaded (PEM), and a read-only
+  # Traceway token (twp_...).
+  "sre-claude-token.age".publicKeys = all;
+  "sre-github-app-key.age".publicKeys = all;
+  "sre-traceway-token.age".publicKeys = all;
 }

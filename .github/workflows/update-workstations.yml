@@ -14,10 +14,16 @@
 # running system still matches a commit (README "Desktop"): host-side, every
 # manual `nixos-rebuild` from a checkout would downgrade back to the lock.
 #
-# This pushes to main, which deploys to both workstations, so it gates itself:
-# a GITHUB_TOKEN push triggers no other workflow, so ci.yml never sees it.
-# For the same reason the action refs are pinned to SHAs here, unlike ci.yml —
-# a floating ref holding contents: write could put anything on main.
+# This pushes to main, which deploys to both workstations, so it gates itself
+# before the push; ci.yml runs on the result, but only afterwards. For the same
+# reason the action refs are pinned to SHAs: a floating ref in a job that can
+# push could put anything on main.
+#
+# It pushes with a deploy key, MAIN_DEPLOY_KEY, not with GITHUB_TOKEN: a ruleset
+# closes main to everyone but the repository's admin and deploy keys, and on a
+# personal repository GITHUB_TOKEN cannot be let through. The key is a secret of
+# the `main` environment, which only runs on the main branch can use, so a
+# workflow on a pull request's branch cannot reach it (README "Protecting main").
 
 name: update workstation inputs
 
@@ -33,16 +39,18 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   claude-desktop:
     runs-on: ubuntu-latest
+    environment: main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       # The host's pkgs, not the flake's packages output: that is the
@@ -99,11 +107,13 @@ jobs:
     needs: claude-desktop
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    environment: main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
@@ -142,6 +152,8 @@ jobs:
             .#nixosConfigurations.frame-automata.pkgs.libfreenect2 \
             .#nixosConfigurations.frame-automata.pkgs.kinect2pipe \
             .#nixosConfigurations.frame-automata.pkgs.magnitude \
+            .#nixosConfigurations.frame-automata.pkgs.traceway-cli \
+            .#nixosConfigurations.frame-automata.pkgs.traceway-sre-agent \
             .#nixosConfigurations.frame-automata.config.boot.kernelPackages.v4l2loopback
           hosts=$(nix eval --raw .#checks.x86_64-linux --apply \
             'cs: with builtins; concatStringsSep " " (filter (n: match "host-.*" n != null) (attrNames cs))')
@@ -184,11 +196,13 @@ jobs:
     needs: nixpkgs-workstation
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    environment: main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
@@ -248,11 +262,13 @@ jobs:
     needs: nixpkgs-unstable
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    environment: main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Current version
