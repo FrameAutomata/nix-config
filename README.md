@@ -379,13 +379,65 @@ kernel error; it must show up as `canary <email> <ip> token=<redacted>`:
 echo '<3>canary someone@example.org 203.0.113.9 token=abc123' | sudo tee /dev/kmsg
 ```
 
+### Alerts
+
+| Problem | Noticed by | Goes to |
+|---|---|---|
+| A unit in `ntfy.notifyOnFailure` failed | `homelab-notify@`, as before, with its last log lines | ntfy `homelab` |
+| The same, for the SRE agent | a Traceway Issue, one per unit | ntfy `homelab-sre` |
+| Any other service, or a disk's mount, failed | Traceway, within about two minutes | ntfy `homelab` |
+| A disk is over 80% (`/boot`: 75%) | Traceway | ntfy `homelab` |
+| No metrics for 30 minutes | Traceway | ntfy `homelab` |
+| The server, its internet or the power is down | a monitor on Traceway Cloud | email |
+
+Phones only need `homelab`: everything on `homelab-sre` was already pushed there.
+An Issue alerts once, and again only after you archive it or it has been quiet
+for 14 days; the push repeats on every failure. The other alerts repeat daily
+while the problem lasts and say "Over:" when it ends (an hour later for a unit
+that systemd has unloaded meanwhile). "No metrics" repeats every 6 hours and
+never says it is over.
+
+**What none of this notices: a job that never starts.** A backup whose timer is
+broken does not fail, so nothing fires.
+
+The rules are declared in `traceway-alerts.nix` but live in Traceway's database.
+After changing that file, switch and then run this on the server. It asks for
+your Traceway login, and running it again is harmless:
+
+```sh
+traceway-alerts --test      # --test also sends a message through each channel
+```
+
+A rule you remove from the file stays in Traceway until you delete it there; the
+command names it.
+
+To test the whole path, start the unit that exists to fail. Expect one push on
+each topic, and an Issue named "alert-test.service failed":
+
+```sh
+sudo systemctl start alert-test; sudo systemctl reset-failed alert-test
+```
+
+**The monitor for the server itself** has to live outside the house. On
+https://cloud.tracewayapp.com, in a project of its own:
+
+1. Alerts → Channels → New Channel: type Email, your address. Send a test.
+2. Monitors → New Monitor: HTTP, `GET https://wheezertbts.duckdns.org/health`,
+   every minute, 3 failures before down.
+3. Alerts → Rules → New Rule: type Monitor Down, that channel.
+4. Prove it: change the monitor's path to `/does-not-exist`, wait for the email,
+   and change it back.
+
+It only requests a page that is public anyway. No logs or metrics go there.
+
 ### Things that will bite
 
 - Traceway stops during the nightly backup (04:15). The collector queues on disk
   (up to 128 MiB) and catches up, so the gap fills in afterwards.
 - After changing `otel-collector.nix`, run
   `nix build -L .#checks.x86_64-linux.telemetry-vm`. It boots a VM, plants
-  private data in the log and fails if any of it is stored. CI does not run it.
+  private data in the log and fails if any of it is stored. After changing that
+  or `traceway-alerts.nix`, run `alerts-vm` the same way. CI runs neither.
 - Restores bring back accounts, alert rules and channels, not the telemetry.
 - A wrong setting in the collector fails the build, not the service: its config
   is validated when it is built.

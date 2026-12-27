@@ -2,71 +2,17 @@
 # through Traceway's own API: what must arrive does, and planted private data
 # does not. Every planted secret contains "leak", so one check covers them all.
 let
-  token = "0123456789abcdef0123456789abcdef";
-  password = "vm-only-password";
+  traceway = import ./traceway-vm.nix;
 in
-{ lib, ... }:
 {
   name = "telemetry";
 
   nodes.machine =
     { pkgs, ... }:
     {
-      imports = [ ../modules/homelab ];
-
-      virtualisation.memorySize = 4096;
-      networking.firewall.enable = false;
-
-      homelab = {
-        baseDomain = "home.test";
-        lanCIDR = "192.168.1.0/24";
-        lanIP = "192.168.1.1";
-        lanInterface = "eth1";
-        tailnetIP = "100.64.0.1";
-        user = "operator";
-        timeZone = "UTC";
-        # the vhosts need a DNS-01 certificate, which a VM cannot get
-        nginx.enable = false;
-        household.members = [ "leakymember" ];
-        services.traceway = {
-          enable = true;
-          environmentFile = pkgs.writeText "env" "JWT_SECRET=${lib.strings.replicate 40 "x"}";
-          bootstrapFile = "/run/bootstrap.yaml";
-        };
-        services.otel-collector = {
-          enable = true;
-          environmentFile = pkgs.writeText "env" "TRACEWAY_TOKEN=${token}";
-        };
-      };
-
-      services.opentelemetry-collector.settings.receivers = {
-        host_metrics.collection_interval = lib.mkForce "5s";
-        systemd.collection_interval = lib.mkForce "5s";
-      };
-
-      # a VM has no time server to confirm its clock with
-      systemd.tmpfiles.rules = [
-        "d /run/systemd/timesync 0755 root root -"
-        "f /run/systemd/timesync/synchronized 0644 root root -"
-      ];
+      imports = [ traceway.node ];
 
       systemd.services = {
-        bootstrap-file = {
-          requiredBy = [ "traceway.service" ];
-          before = [ "traceway.service" ];
-          serviceConfig.Type = "oneshot";
-          script = ''
-            hash=$(${lib.getExe pkgs.mkpasswd} -m bcrypt -R 10 ${password})
-            cat > /run/bootstrap.yaml <<EOF
-            organization: { name: Home }
-            users:
-              - { email: admin@example.org, role: owner, passwordHash: '$hash' }
-            projects:
-              - { name: machine, framework: opentelemetry, token: ${token} }
-            EOF
-          '';
-        };
-
         # stands in for a unit on the allowlist
         duckdns = {
           serviceConfig.Type = "oneshot";
@@ -114,19 +60,7 @@ in
       };
     };
 
-  testScript = ''
-    import json
-    import time
-
-    url = "http://127.0.0.1:8790"
-
-    def api(path, body, bearer=None):
-        auth = f"-H 'Authorization: Bearer {bearer}'" if bearer else ""
-        machine.succeed(f"cat > /tmp/body <<'EOF'\n{json.dumps(body)}\nEOF")
-        return json.loads(machine.succeed(
-            f"curl -sf -X POST '{url}/api/{path}' -H 'Content-Type: application/json' {auth} -d @/tmp/body"
-        ))
-
+  testScript = traceway.helpers + ''
     def window():
         return ("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")
 
@@ -152,19 +86,12 @@ in
         series = api(f"metrics/query?projectId={project}", body, session)["results"][0]["series"]
         return {key: points[-1]["value"] for key, points in series.items() if points}
 
-    machine.wait_for_unit("traceway.service")
-    machine.wait_for_unit("opentelemetry-collector.service")
-    machine.wait_for_unit("nginx.service")
-    # without a saved position the receivers read from now on, not from boot
-    machine.wait_until_succeeds("test $(pgrep -c journalctl) -ge 3", timeout=30)
-    machine.succeed("sleep 1")
-    login = api("login", {"email": "admin@example.org", "password": "${password}"})
-    session = login["token"]
-    project = login["projects"][0]["id"]
-
     with subtest("allowed units arrive, and nothing private with them"):
+        machine.wait_for_unit("nginx.service")
         machine.succeed("systemctl start duckdns headscale vaultwarden")
         machine.fail("systemctl start millhand-ui@leakinstance")
+        machine.succeed("mkdir -p /run/media/leakuser/stick && mount -t tmpfs tmpfs /run/media/leakuser/stick")
+        machine.succeed("systemctl is-active run-media-leakuser-stick.mount")
         machine.succeed("curl -s -H 'Host: app.home.test' -e http://leak.test/ 'http://127.0.0.1/leak/path?q=leak'")
         machine.succeed("echo '<3>canary-kernel 203.0.113.80' > /dev/kmsg")
         for canary in ["canary-unit", "canary-headscale", "canary-kernel", "Connection refused", "millhand-ui@<instance>.service: Failed"]:
@@ -190,6 +117,7 @@ in
         print(units)
         assert units["millhand-ui@<instance>.service"] == 1
         assert units["nginx.service"] == 0
+        assert units["-.mount"] == 0
         assert "leak" not in json.dumps(units)
 
     with subtest("a stopped Traceway loses nothing"):

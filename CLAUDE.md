@@ -229,6 +229,18 @@ host NOT administered by the person using it, NOT yet installed).
   write \s. pkgs/traceway needs the telemetry_duckdb build tag; without it the
   same source builds the SQLite backend and ignores DUCKDB_MEMORY_LIMIT.
   Runbook: README "Traceway"
+- modules/homelab/services/traceway-alerts.nix — Traceway's alert channels and
+  rules, declared here but living in its database: `traceway-alerts` (run by a
+  person, who types their Traceway login) puts them in through the API, matched
+  by NAME, so renaming one here leaves the old one behind. Failed units arrive
+  WITHOUT a hook: otel-collector.nix renames systemd's "Failed with result" line
+  to an `exception` record, which is what Traceway makes Issues of (plain logs
+  never become one). Only for units in ntfy.notifyOnFailure; the rest go through
+  the systemd.unit.state rule, told apart by the homelab.hooked attribute, or a
+  failure would push twice. exception.type is the unit name ALONE because
+  Traceway groups by it. Keep modules/notify.nix free of all this: its pushes
+  must work with Traceway down. `alert-test` is a unit that fails on purpose.
+  After any change run checks.alerts-vm (tests/alerts.nix)
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —
@@ -348,17 +360,21 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
-Traceway telemetry (branch traceway-telemetry, phase 1 of telemetry -> alerts ->
-SRE agent): written, NOT switched on. Verified in a VM (checks.telemetry-vm):
-planted emails, addresses, tokens, names and serials are not stored; an
-unlisted unit is not; logs written while Traceway is stopped arrive after it
-starts, across a collector restart; the port answers on loopback only. The
-server's closure builds with both on (throwaway secrets), adding two units and
-about 505 MB. 750k metric points, two days' worth at 200 units, took 4 MB of
-DuckDB and 400 MB of RSS. NOT verified: anything on the real server, i.e. its
-real log lines against the redactions (read the Logs page before the agent gets
-access), /boot and the btrfs pool in the filesystem metrics, and the 04:15
-backup stop. Next: alerts (branch traceway-alerts), then the agent.
+Traceway (telemetry -> alerts -> SRE agent). Phase 1, telemetry, is merged (#61)
+and was started on the server on 2026-12-26: both units active, port 8790
+refused from the desktop, and a planted kernel line arrived redacted. Phase 2,
+alerts (branch traceway-alerts): written, NOT applied on the server. Verified in
+a VM (checks.alerts-vm, against a real ntfy): a watched unit's failure gives the
+usual push plus one Issue and one alert, and later failures join that Issue; any
+other failed service or disk mount alerts once, instance name removed, and says
+when it is over; so does a full disk; a stopped collector is noticed; ntfy still
+pushes with Traceway stopped, and the Issue catches up. Also run once, with the
+real 60 s poll: a 45-minute backup stop raises no false "No metrics". NOT
+verified: `traceway-alerts` on the real server, the Traceway Cloud monitor and
+its email, /boot and the btrfs pool in the filesystem metrics (their two disk
+rules are silent if those are missing), and how long the 04:15 stop really is.
+Read the Logs page for private data before the agent gets access. Next: the
+agent (branch traceway-sre-agent).
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with

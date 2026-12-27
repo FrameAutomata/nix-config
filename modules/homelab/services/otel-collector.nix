@@ -15,6 +15,7 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
@@ -36,6 +37,7 @@ let
     "smartd"
     "influxdb2"
     "traceway"
+    "alert-test"
     # these two at warning and above only, see filter/journal
     "nginx"
     "headscale"
@@ -44,6 +46,13 @@ let
     "acme-${cert}"
     "acme-order-renew-${cert}"
   ]) (lib.attrNames config.security.acme.certs);
+
+  # The units ntfy already pushes for. Someone judged each of these worth an
+  # alert, so a failure of one also becomes a Traceway Issue; a failure of any
+  # other unit is left to the metric rule in traceway-alerts.nix.
+  hookedUnit = str ''^(?:${
+    lib.concatMapStringsSep "|" lib.escapeRegex homelab.services.ntfy.notifyOnFailure
+  })\.service$'';
 
   # An OTTL string literal. `$` is doubled because the collector expands
   # `${...}` in its own config before OTTL sees it.
@@ -259,6 +268,12 @@ let
 
         systemd = {
           collection_interval = "60s";
+          # Not *.mount: a mount is named after its path, and a USB stick's
+          # holds a username and the stick's label.
+          units = [
+            "*.service"
+          ]
+          ++ map (path: "${utils.escapeSystemdPath path}.mount") (lib.attrNames config.fileSystems);
           metrics."systemd.service.cpu.time".enabled = false;
         };
       };
@@ -305,6 +320,13 @@ let
         ''set(log.severity_text, "ERROR") where log.severity_number == SEVERITY_NUMBER_ERROR''
         ''set(log.severity_text, "FATAL") where log.severity_number == SEVERITY_NUMBER_FATAL''
 
+        # systemd's "Failed with result" line. Traceway makes an Issue of any
+        # record named "exception" and groups by type, so the type is the unit
+        # alone: with the result in it, each way of failing would be its own Issue.
+        ''set(log.event_name, "exception") where log.body["MESSAGE_ID"] == "d9b373ed55a64feb8242e02dbe79a49c" and IsMatch(log.body["UNIT"], ${hookedUnit})''
+        ''set(log.attributes["exception.type"], Concat([log.body["UNIT"], "failed"], " ")) where log.event_name == "exception"''
+        ''set(log.attributes["systemd.unit.result"], log.body["UNIT_RESULT"]) where log.event_name == "exception"''
+
         # Only the message survives; the other journal fields (command lines,
         # ids, paths) go with the old body. journalctl gives null for a message
         # over 4 KiB, and `set` ignores null, which would leave that old body.
@@ -317,7 +339,10 @@ let
         map (rule: onlyFor "nginx" (replaceIn "log.body" rule)) nginxRules
         ++ map (rule: onlyFor "headscale" (replaceIn "log.body" rule)) headscaleRules
         ++ map (replaceIn "log.body") redactions
-        ++ [ (replaceIn ''log.attributes["systemd.unit.name"]'' instanceName) ];
+        ++ map (attribute: replaceIn ''log.attributes["${attribute}"]'' instanceName) [
+          "systemd.unit.name"
+          "exception.type"
+        ];
 
       # makes each unit its own service in Traceway's log view
       groupbyattrs.keys = [ "service.name" ];
@@ -336,6 +361,8 @@ let
           conditions = [ ''metric.name == "systemd.unit.state"'' ];
           statements = [
             ''set(datapoint.attributes["systemd.unit.name"], resource.attributes["systemd.unit.name"])''
+            ''set(datapoint.attributes["homelab.hooked"], "false")''
+            ''set(datapoint.attributes["homelab.hooked"], "true") where IsMatch(datapoint.attributes["systemd.unit.name"], ${hookedUnit})''
             (replaceIn ''datapoint.attributes["systemd.unit.name"]'' instanceName)
           ];
         }

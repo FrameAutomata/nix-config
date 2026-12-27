@@ -27,5 +27,6 @@
     ./millhand.nix
     ./traceway.nix
     ./otel-collector.nix
+    ./traceway-alerts.nix
   ];
 }
