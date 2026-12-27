@@ -582,8 +582,9 @@ In this order, or its next run fails:
    rm key key.pub
    ```
 2. **Prove it**: merge the workflow change, then
-   `gh workflow run update-workstations.yml`. All four jobs must pass, and at least one
-   must have pushed; a week with no updates proves nothing.
+   `gh workflow run update-workstations.yml`. At least one job must have pushed; a week
+   with no updates proves nothing. A job that stops at its own gate, such as OpenCode
+   not being in the cache yet, says nothing about the key.
 3. **Close the branch** to everyone but you and that key:
 
    ```sh
