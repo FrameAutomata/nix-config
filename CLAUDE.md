@@ -395,23 +395,26 @@ mount alerts once, instance name removed, and says when it is over; so does a
 full disk; a stopped collector is noticed; ntfy still pushes with Traceway
 stopped, and the Issue catches up. Also run once, with the real 60 s poll: a
 45-minute backup stop raises no false "No metrics". Seen since on the server:
-the filesystem chart by mount. NOT verified: the switch, the Traceway Cloud
-monitor and its email, and how long the 04:15 stop really is. Read the Logs page
-for private data before the agent gets access.
-Phase 3, the agent (#64): run on frame-automata on 2026-12-27 with the real accounts
-(`nixos-rebuild test`): `sre-agent check` 15 passed, a `task` run took 71 s, and
-`alert-test` on the server became issue #65 in under three minutes, with nothing
-private in it. It runs on Thomas's Claude subscription (`claude setup-token`; the
-plan's monthly API credits do not cover Claude Code); those two runs came to $1.23
-and $0.88 by Claude Code's estimate. Verified in a VM (checks.sre-agent-vm): a
-failing unit becomes a redacted commit and a draft PR; a hostile stand-in for Claude
-reaches no key, token, private file, network or Nix daemon and cannot touch .git; a
-planted repository stops the job. The stand-ins once hid a real failure (gh prints
-an empty viewerPermission for an App, not null), so check them against the real
-program. NOT verified: a real draft PR (the VM's was against a stand-in for gh), the
-deploy key's push, the ruleset, and the App's token being refused on main. Found by
-its first run: Jellyfin had 15 s to stop, and the 04:15 backup's stop ended in SIGKILL
-on 2026-12-27. It has 90 s now (jellyfin.nix), NOT verified on the server: another
+the filesystem chart by mount. Thomas switched the server to it on 2026-12-27. NOT
+verified: the Traceway Cloud monitor and its email, and how long the 04:15 stop
+really is.
+Phase 3, the agent (#64): frame-automata RUNS it, switched 2026-12-27, and it starts
+by itself. Run there that day with the real accounts: `sre-agent check` 15 passed, a
+`task` run took 71 s, and `alert-test` on the server became issue #65 in under three
+minutes, with nothing private in it. It runs on Thomas's Claude subscription
+(`claude setup-token`; the plan's monthly API credits do not cover Claude Code);
+those two runs came to $1.23 and $0.88 by Claude Code's estimate. Verified in a VM
+(checks.sre-agent-vm): a failing unit becomes a redacted commit and a draft PR; a
+hostile stand-in for Claude reaches no key, token, private file, network or Nix
+daemon and cannot touch .git; a planted repository stops the job. The stand-ins once
+hid a real failure (gh prints an empty viewerPermission for an App, not null), so
+check them against the real program. main is closed since that day: the deploy key
+pushed two bumps before the ruleset existed, and with it active GitHub refused an
+empty commit pushed to main with the App's own token (HTTP 422). NOT verified: a
+real draft PR (the VM's was against a stand-in for gh), and the deploy key's push
+WITH the ruleset active, which the next Sunday run shows. Found by its first run:
+Jellyfin had 15 s to stop, and the 04:15 backup's stop ended in SIGKILL on
+2026-12-27. It has 90 s now (jellyfin.nix), NOT verified on the server: another
 SIGKILL at 04:15 means it hangs rather than being slow.
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
