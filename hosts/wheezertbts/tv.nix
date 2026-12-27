@@ -103,6 +103,18 @@ let
   toHdr = "${swaymsg} output ${tvOutput} mode ${filmMode}; ${swaymsg} output ${tvOutput} hdr on; ${pkgs.coreutils}/bin/sleep 1";
   toSdr = "${swaymsg} output ${tvOutput} hdr off; ${swaymsg} output ${tvOutput} mode ${uiMode}";
 
+  # sway aborts when a window opens while no screen is connected
+  # (swaywm/sway#9489), and with the TV off none is. Unguarded, a seat started
+  # then dies every few seconds, hits the start limit, and stays dead once the
+  # TV is on. Windows that are already open survive the TV going off.
+  startClients = pkgs.writeShellScript "tv-clients" ''
+    until ${swaymsg} -r -t get_outputs | ${lib.getExe pkgs.gnugrep} -q '"active": true'; do
+      ${pkgs.coreutils}/bin/sleep 2
+    done
+    ${lib.getExe mpvShim} &
+    exec ${lib.getExe pkgs.jellyfin-desktop} --tv --fullscreen
+  '';
+
   # Both clients are started by the compositor, not by systemd: they are
   # Wayland clients of THIS session, and a separate unit would only have to
   # rediscover the socket. Every window goes fullscreen because sway tiles by
@@ -115,8 +127,7 @@ let
     for_window [app_id=".*"] fullscreen enable
     for_window [class=".*"] fullscreen enable
 
-    exec ${lib.getExe mpvShim}
-    exec ${lib.getExe pkgs.jellyfin-desktop} --tv --fullscreen
+    exec ${startClients}
   '';
 
   # mpv-shim passes this directory to libmpv as its config dir, so this is an
@@ -167,6 +178,12 @@ in
     }
   ];
 
+  # A switch restarts every active target, and getty.target wants a login prompt
+  # on tty1. That start conflicts with tv-seat, so each switch raced the two and
+  # could end a viewing session or leave the TV on a login prompt. NixOS drops
+  # this want itself only for services.displayManager, which the seat is not.
+  systemd.targets.getty.wants = lib.mkForce [ ];
+
   # Modelled on the cage module's own unit (services/wayland/cage.nix), which
   # this replaces: same ordering, same VT handling, same getty conflict. What
   # changes is the compositor and that the clients come from the config file.
@@ -185,8 +202,9 @@ in
     wantedBy = [ "graphical.target" ];
     conflicts = [ "getty@tty1.service" ];
 
-    # A switch never kills a viewing session. New clients arrive with
-    # `systemctl restart tv-seat` (when nobody is watching) or the next reboot.
+    # Together with the empty getty.target above, this keeps a switch from ending
+    # a viewing session. New clients arrive with `systemctl restart tv-seat`
+    # (when nobody is watching) or the next reboot.
     restartIfChanged = false;
     unitConfig.ConditionPathExists = "/dev/tty1";
 

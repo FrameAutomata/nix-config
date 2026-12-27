@@ -348,11 +348,12 @@ app and in a browser alike — everywhere except the native TV apps. Playback is
 mpv with NVDEC, and the session is an ordinary Jellyfin client, so a phone's
 **Play on** target works as a remote with no hardware at all.
 
-What a deploy does and does not do. `tv-seat` is `restartIfChanged = false`,
-so a switch never kills a viewing session: new clients arrive at the next
-`sudo systemctl restart tv-seat` (when nobody is watching) or reboot. Deploy
-**over ssh, never from tty1** — activation starts `tv-seat`, which takes tty1
-from `getty`; the console is on tty2. `graphical.target` becomes the default
+What a deploy does and does not do. `tv-seat` is `restartIfChanged = false`
+and nothing asks for a login prompt on tty1, so a switch never kills a viewing
+session: new clients arrive at the next `sudo systemctl restart tv-seat` (when
+nobody is watching) or reboot. Deploy **over ssh, never from tty1** —
+activation starts `tv-seat` if it is not running, which ends a login there; the
+console is on tty2. `graphical.target` becomes the default
 target, an admin ssh login now gets PipeWire's user sockets (the daemon
 itself stays socket-activated and does not spawn), and logind
 ignores the power button: roommates are within reach of the box now, the TV's
@@ -366,13 +367,18 @@ sudo systemctl stop tv-seat && sudo systemctl start getty@tty1
 sudo systemctl reset-failed tv-seat && sudo systemctl start tv-seat
 ```
 
+With the TV off, `tv-seat` runs with nothing in it: Jellyfin and the cast
+target start within a few seconds of the TV coming on. `sway` aborts if a window
+opens while no screen is connected, so they wait for one. To see whether the
+server sees the TV: `cat /sys/class/drm/card*-HDMI-A-1/status`.
+
 After a deploy: `systemctl status tv-seat` (if inactive, `sudo systemctl start
 tv-seat` — `graphical.target` only becomes the default at boot);
 `journalctl -u tv-seat -b`, where `Error on line N` quotes a bad sway config
 line, `Cannot enable HDR on output ...` names which half refused (the renderer
 or the output), and "could not load the Qt platform plugin" means Jellyfin
 Desktop's Wayland QPA did not come up (swap `QT_QPA_PLATFORM` for `--platform
-xcb` on its exec line in `tv.nix`); `loginctl list-sessions` shows `tv` on
+xcb` on its line in `startClients` in `tv.nix`); `loginctl list-sessions` shows `tv` on
 seat0. What the compositor thinks of the output, from ssh:
 
 ```sh
