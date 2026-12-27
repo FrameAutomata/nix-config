@@ -328,10 +328,12 @@
         self.packages.${system}
         // hostChecks
         // {
-          # Boots a VM, so CI does not run it (it builds packages and evaluates
-          # hosts). Run it by hand after touching otel-collector.nix: it is what
-          # proves private log data is dropped before it is stored.
+          # Both boot a VM, so CI does not run them (it builds packages and
+          # evaluates hosts). Run them by hand after touching otel-collector.nix:
+          # the first is what proves private log data is dropped before it is
+          # stored. The second also covers traceway-alerts.nix.
           telemetry-vm = pkgs.testers.runNixOSTest ./tests/telemetry.nix;
+          alerts-vm = pkgs.testers.runNixOSTest ./tests/alerts.nix;
 
           # The fileset narrows the input to .nix files only. Depending on
           # `${self}` instead would rebuild this on any tracked file — and 17%
