@@ -348,11 +348,12 @@ app and in a browser alike — everywhere except the native TV apps. Playback is
 mpv with NVDEC, and the session is an ordinary Jellyfin client, so a phone's
 **Play on** target works as a remote with no hardware at all.
 
-What a deploy does and does not do. `tv-seat` is `restartIfChanged = false`,
-so a switch never kills a viewing session: new clients arrive at the next
-`sudo systemctl restart tv-seat` (when nobody is watching) or reboot. Deploy
-**over ssh, never from tty1** — activation starts `tv-seat`, which takes tty1
-from `getty`; the console is on tty2. `graphical.target` becomes the default
+What a deploy does and does not do. `tv-seat` is `restartIfChanged = false`
+and nothing asks for a login prompt on tty1, so a switch never kills a viewing
+session: new clients arrive at the next `sudo systemctl restart tv-seat` (when
+nobody is watching) or reboot. Deploy **over ssh, never from tty1** —
+activation starts `tv-seat` if it is not running, which ends a login there; the
+console is on tty2. `graphical.target` becomes the default
 target, an admin ssh login now gets PipeWire's user sockets (the daemon
 itself stays socket-activated and does not spawn), and logind
 ignores the power button: roommates are within reach of the box now, the TV's

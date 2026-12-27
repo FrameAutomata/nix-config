@@ -167,6 +167,12 @@ in
     }
   ];
 
+  # A switch restarts every active target, and getty.target wants a login prompt
+  # on tty1. That start conflicts with tv-seat, so each switch raced the two and
+  # could end a viewing session or leave the TV on a login prompt. NixOS drops
+  # this want itself only for services.displayManager, which the seat is not.
+  systemd.targets.getty.wants = lib.mkForce [ ];
+
   # Modelled on the cage module's own unit (services/wayland/cage.nix), which
   # this replaces: same ordering, same VT handling, same getty conflict. What
   # changes is the compositor and that the clients come from the config file.
@@ -185,8 +191,9 @@ in
     wantedBy = [ "graphical.target" ];
     conflicts = [ "getty@tty1.service" ];
 
-    # A switch never kills a viewing session. New clients arrive with
-    # `systemctl restart tv-seat` (when nobody is watching) or the next reboot.
+    # Together with the empty getty.target above, this keeps a switch from ending
+    # a viewing session. New clients arrive with `systemctl restart tv-seat`
+    # (when nobody is watching) or the next reboot.
     restartIfChanged = false;
     unitConfig.ConditionPathExists = "/dev/tty1";
 

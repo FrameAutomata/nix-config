@@ -79,9 +79,12 @@ host NOT administered by the person using it, NOT yet installed).
   mpv-shims outlived every seat stop and kept taking casts. Host-local because
   there is ONE TV, not because it joins no registry: a service module would
   parameterise user/clients/sink/output/modes/VT for zero second consumers
-  and hand anyone enabling it a unit that seizes tty1. NOT modules/workstation. tv-seat is restartIfChanged=false:
-  a switch never kills a viewing session; deploy OVER SSH, never from tty1
-  (activation starts tv-seat, which conflicts getty@tty1; console -> tty2)
+  and hand anyone enabling it a unit that seizes tty1. NOT modules/workstation. tv-seat is restartIfChanged=false
+  AND getty.target's wants are emptied: a switch never kills a viewing session.
+  Both halves are needed: until 2026-12-26 only the first was there, and every
+  switch also started getty@tty1, which conflicts with tv-seat, so the TV lost
+  at random. Deploy OVER SSH, never from tty1 (activation starts tv-seat if it
+  is down, which stops a getty there; console -> tty2)
 - hosts/frame-automata/ — desktop; modules/workstation + modules/homelab-client;
   has its own secrets/ dir. keys.nix (repo root) holds admin + one key per host;
   each host's secrets name only admin + that host, so neither can read the
