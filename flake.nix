@@ -90,6 +90,7 @@
         libfreenect2 = final.callPackage ./pkgs/libfreenect2 { };
         kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
         magnitude = final.callPackage ./pkgs/magnitude { };
+        traceway = final.callPackage ./pkgs/traceway { };
         # Not callPackage: its .override would know only this file's arguments
         # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
         discord = prev.discord.overrideAttrs (import ./pkgs/discord);
@@ -327,6 +328,11 @@
         self.packages.${system}
         // hostChecks
         // {
+          # Boots a VM, so CI does not run it (it builds packages and evaluates
+          # hosts). Run it by hand after touching otel-collector.nix: it is what
+          # proves private log data is dropped before it is stored.
+          telemetry-vm = pkgs.testers.runNixOSTest ./tests/telemetry.nix;
+
           # The fileset narrows the input to .nix files only. Depending on
           # `${self}` instead would rebuild this on any tracked file — and 17%
           # of this repo's commits touch no .nix file at all (README.md and

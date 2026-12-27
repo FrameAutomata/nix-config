@@ -53,6 +53,7 @@ sudo nixos-rebuild switch --rollback             # undo
   NetworkManager WireGuard profile, toggled from the network applet
 - `modules/homelab-client/` — the *using* side: tailnet, ntfy alerts, mounts
 - `modules/notify.nix` — ntfy failure alerts, shared by server and clients
+- `tests/` — VM tests, run by hand (`nix build -L .#checks.x86_64-linux.telemetry-vm`)
 - `site.nix` — facts both sides need (domain, LAN IP, topic, timezone)
 - `keys.nix` — the estate's public keys: the `admin` key and one host key each.
   A plain attrset at the root because the agenix CLI reads it outside the flake
@@ -316,6 +317,77 @@ URL from a secret, is Millhand's.)
 
 Their copy, its secrets and its Actions history are theirs, in their GitHub
 account; beyond the secret step 1 removes, nothing here touches them.
+
+## Traceway (`wheezertbts`)
+
+`https://traceway.<baseDomain>` (tailnet/LAN only) shows the server's metrics
+and part of its journal, kept for 14 days. `homelab.services.otel-collector`
+collects them and `homelab.services.traceway` stores them, both on the server:
+nothing is sent to Traceway Cloud.
+
+**Why so little of the journal is there.** An AI agent will read this data and
+open pull requests on this public repo, so private data is dropped before it is
+stored. Only the units in `journalUnits` (`otel-collector.nix`) are read, plus
+systemd's own warnings and kernel errors, and addresses, emails, tokens, names
+and home paths are then replaced in what is left. The second step is pattern
+matching and will miss things. Before adding a unit, read its log:
+`journalctl -u <unit>`.
+
+### One-time setup
+
+1. The three secrets. Run this in the repo on `frame-automata`; it asks for the
+   login's email and password, and prints neither the token nor the key:
+   ```sh
+   cd hosts/wheezertbts/secrets
+   hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+   TOKEN=$(hex 16)
+   printf 'JWT_SECRET=%s\n' "$(hex 32)" | agenix -e traceway-env.age
+   printf 'TRACEWAY_TOKEN=%s\n' "$TOKEN" | agenix -e otel-collector-env.age
+   printf 'Login email: '; read -r EMAIL
+   HASH=$(mkpasswd -m bcrypt -R 12)
+   agenix -e traceway-bootstrap.age <<EOF
+   organization: { name: Home, timezone: America/Chicago }
+   users:
+     - { email: '$EMAIL', role: owner, passwordHash: '$HASH' }
+   projects:
+     - { name: wheezertbts, framework: opentelemetry, token: $TOKEN }
+   EOF
+   unset TOKEN HASH EMAIL
+   cd -
+   ```
+2. Commit the three files, then `sudo nixos-rebuild test --flake .#wheezertbts`
+   on the server, the checks below, and `switch`.
+
+`traceway-bootstrap.age` is read only while the database is empty. Changing the
+password or the token later is done in Traceway; a new token then also goes into
+`otel-collector-env.age`.
+
+### Checking it
+
+```sh
+systemctl status traceway opentelemetry-collector
+journalctl -u opentelemetry-collector -b     # "401" here means the two tokens differ
+curl -m 5 http://100.64.0.1:8790/health      # from another machine: must fail
+```
+
+In Traceway, Metrics has `system.memory.usage`, and Logs has a `duckdns` line
+within a few minutes. To see the redaction work on the real server, plant a fake
+kernel error; it must show up as `canary <email> <ip> token=<redacted>`:
+
+```sh
+echo '<3>canary someone@example.org 203.0.113.9 token=abc123' | sudo tee /dev/kmsg
+```
+
+### Things that will bite
+
+- Traceway stops during the nightly backup (04:15). The collector queues on disk
+  (up to 128 MiB) and catches up, so the gap fills in afterwards.
+- After changing `otel-collector.nix`, run
+  `nix build -L .#checks.x86_64-linux.telemetry-vm`. It boots a VM, plants
+  private data in the log and fails if any of it is stored. CI does not run it.
+- Restores bring back accounts, alert rules and channels, not the telemetry.
+- A wrong setting in the collector fails the build, not the service: its config
+  is validated when it is built.
 
 ## Living-room TV (`wheezertbts` → HDMI)
 
