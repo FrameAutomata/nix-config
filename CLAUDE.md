@@ -205,11 +205,30 @@ host NOT administered by the person using it, NOT yet installed).
   nginx's bare 413 never meets a résumé the app would take.
   MemoryMax/TasksMax sit on `millhand-ui@` alone, as options
   (boardMemoryMax/boardTasksMax) an admin raises rather than hard-coded
-  numbers; the 2G default is a quarter of the 8 GB server, and past it systemd
+  numbers; the 2G default is an eighth of the 16 GB server, and past it systemd
   restarts that one board (default OOMPolicy=stop). MemorySwapMax=0 beside
   them is load-bearing: the server has swap, and without it a board at its cap
   swaps into it and is OOM-killed only once that shared swap is full.
   Runbook: README "Millhand job boards"
+- modules/homelab/services/{traceway,otel-collector}.nix — the server's metrics
+  and a chosen part of its journal, collected and stored on the server
+  (traceway.<baseDomain>, :8790). An AI agent will read this data and open PRs on
+  this PUBLIC repo, so what is NOT stored is the point: journalUnits is an
+  allowlist and adding a unit is a privacy decision (the header lists the units
+  that must never join); `redactions` is only the net under it. After any change
+  there run checks.telemetry-vm (tests/telemetry.nix): it plants private data
+  and fails if any arrives. Load-bearing, each found by running it: the [GIN]
+  filter (Traceway logs every request, so shipping those makes each delivery
+  cause the next); dropping PID 1's "Failed to start <description>" for template
+  units (it names no unit, and a Millhand board's description is a person);
+  error_mode = propagate, spelled out (ignore, upstream's coming default, would
+  send a line whose redaction failed); IPAddressAllow=localhost on Traceway (it has no bind
+  setting, and tailscale0 is trusted, so the firewall does not hold its port);
+  failed-state points sent with their ZEROS (a threshold rule never clears a
+  series that just vanishes). A pattern in a '' string loses leading spaces:
+  write \s. pkgs/traceway needs the telemetry_duckdb build tag; without it the
+  same source builds the SQLite backend and ignores DUCKDB_MEMORY_LIMIT.
+  Runbook: README "Traceway"
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —
@@ -329,6 +348,18 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Traceway telemetry (branch traceway-telemetry, phase 1 of telemetry -> alerts ->
+SRE agent): written, NOT switched on. Verified in a VM (checks.telemetry-vm):
+planted emails, addresses, tokens, names and serials are not stored; an
+unlisted unit is not; logs written while Traceway is stopped arrive after it
+starts, across a collector restart; the port answers on loopback only. The
+server's closure builds with both on (throwaway secrets), adding two units and
+about 505 MB. 750k metric points, two days' worth at 200 units, took 4 MB of
+DuckDB and 400 MB of RSS. NOT verified: anything on the real server, i.e. its
+real log lines against the redactions (read the Logs page before the agent gets
+access), /boot and the btrfs pool in the filesystem metrics, and the 04:15
+backup stop. Next: alerts (branch traceway-alerts), then the agent.
+
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with
 the module reproduced the failure under the old name and served on loopback,
@@ -337,7 +368,7 @@ frame-automata from the store with a throwaway home: the RX 9070 XT is used
 through Vulkan, and a downloaded Gemma 4 E2B answered a chat request (~139
 tok/s). NOT verified: the unit on the real desktop, access from the laptop, the
 browser app, a model that fills the VRAM, agent connections, and NVIDIA. Server
-not done: its GTX 1650 (4 GB, Vulkan) and 8 GB RAM are shared with Jellyfin and the TV seat.
+not done: its GTX 1650 (4 GB, Vulkan) and 16 GB RAM are shared with Jellyfin and the TV seat.
 
 Burp Suite pin (pkgs/burpsuite, branch burpsuite-pin): 2026.12.4 on jdk25,
 built for frame-automata and frame-automobile (one store path), NOT switched on

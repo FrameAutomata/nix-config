@@ -1,6 +1,6 @@
 # SMART health for the two 12 TB spinners + the SSD. Note: pulls in a
 # local InfluxDB 2 instance (scrutiny's storage backend) — the biggest
-# RAM consumer of the monitoring stack on this 8 GB box.
+# RAM consumer of the monitoring stack on this 16 GB box.
 { config, lib, ... }:
 let
   cfg = config.homelab.services.scrutiny;

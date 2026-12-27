@@ -33,6 +33,9 @@ in
   age.secrets.restic-password.file = ./secrets/restic-password.age;
   age.secrets.b2-env.file = ./secrets/b2-env.age;
   age.secrets.millhand-oauth2.file = ./secrets/millhand-oauth2.age;
+  age.secrets.traceway-env.file = ./secrets/traceway-env.age;
+  age.secrets.traceway-bootstrap.file = ./secrets/traceway-bootstrap.age;
+  age.secrets.otel-collector-env.file = ./secrets/otel-collector-env.age;
 
   homelab = {
     inherit (site)
@@ -102,6 +105,8 @@ in
       };
       scrutiny.enable = true;
       ntfy.enable = true;
+      traceway.enable = true;
+      otel-collector.enable = true;
       welcome.enable = true;
       # One sign-in page for every household member's job board; who has a
       # board is runtime state (`millhand-attach`), never this public file.
