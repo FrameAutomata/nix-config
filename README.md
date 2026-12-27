@@ -538,7 +538,7 @@ is a full run that publishes nothing. It prints the answer and `cost_usd` (what 
 would have cost with an API key; on a subscription it uses up plan limits), and names
 the folder with everything Claude did.
 
-When both look right, set `tracewaySreAgent.autoStart = true;` and switch. To test
+Do both before setting `tracewaySreAgent.autoStart = true;` on a new setup. To test
 the whole path, archive the "alert-test.service failed" Issue in Traceway (an Issue
 alerts once), then on the server:
 
@@ -546,8 +546,8 @@ alerts once), then on the server:
 sudo systemctl start alert-test; sudo systemctl reset-failed alert-test
 ```
 
-A pull request or an issue should follow; `journalctl -fu traceway-sre-agent` shows it
-start about three minutes later.
+An issue here should follow about three minutes later, saying that nothing is broken.
+Close it as "not planned".
 
 ### Running it
 

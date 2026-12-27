@@ -398,17 +398,20 @@ stopped, and the Issue catches up. Also run once, with the real 60 s poll: a
 the filesystem chart by mount. NOT verified: the switch, the Traceway Cloud
 monitor and its email, and how long the 04:15 stop really is. Read the Logs page
 for private data before the agent gets access.
-Phase 3, the agent (branch traceway-sre-agent): written, NOT switched on
-frame-automata, autoStart off. Verified in a VM (checks.sre-agent-vm): a failing
-unit becomes a redacted commit and a draft PR; a hostile stand-in for Claude
-reaches no key, token, private file, network or Nix daemon and cannot touch .git;
-a planted repository stops the job. Run once in the same VM: the real Claude Code
-2.1.354 against an imitation of the API, where `--check` passed and both allowed
-commands ran. It runs on Thomas's Claude subscription (`claude setup-token`; the
-plan's monthly API credits do not cover Claude Code). NOT verified: a real
-subscription token, the real GitHub App (its token refused on main), the deploy
-key and the ruleset, and anything on the desktop itself. Before setting autoStart, look at `sre-agent
-check` and one `sre-agent task`.
+Phase 3, the agent (#64): run on frame-automata on 2026-12-27 with the real accounts
+(`nixos-rebuild test`): `sre-agent check` 15 passed, a `task` run took 71 s, and
+`alert-test` on the server became issue #65 in under three minutes, with nothing
+private in it. It runs on Thomas's Claude subscription (`claude setup-token`; the
+plan's monthly API credits do not cover Claude Code); those two runs came to $1.23
+and $0.88 by Claude Code's estimate. Verified in a VM (checks.sre-agent-vm): a
+failing unit becomes a redacted commit and a draft PR; a hostile stand-in for Claude
+reaches no key, token, private file, network or Nix daemon and cannot touch .git; a
+planted repository stops the job. The stand-ins once hid a real failure (gh prints
+an empty viewerPermission for an App, not null), so check them against the real
+program. NOT verified: a real draft PR (the VM's was against a stand-in for gh), the
+deploy key's push, the ruleset, and the App's token being refused on main. Found by
+its first run, not fixed yet: Jellyfin has 15 s to stop, and the 04:15 backup's stop
+ended in SIGKILL on 2026-12-27.
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with

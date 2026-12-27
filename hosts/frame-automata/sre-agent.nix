@@ -16,6 +16,7 @@ in
   };
 
   tracewaySreAgent = {
+    autoStart = true;
     serverUrl = "https://traceway.${site.baseDomain}";
     project = "wheezertbts";
     githubRepo = "FrameAutomata/nix-config";
