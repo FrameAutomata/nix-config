@@ -336,15 +336,17 @@ matching and will miss things. Before adding a unit, read its log:
 ### One-time setup
 
 1. The three secrets. Run this in the repo on `frame-automata`; it asks for the
-   login's email and password, and prints neither the token nor the key:
+   login's email and password, and prints neither the token nor the key. Keep
+   the outer brackets: they make it safe to paste in one go:
    ```sh
+   (
    cd hosts/wheezertbts/secrets
    hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
    TOKEN=$(hex 16)
-   printf 'JWT_SECRET=%s\n' "$(hex 32)" | agenix -e traceway-env.age
-   printf 'TRACEWAY_TOKEN=%s\n' "$TOKEN" | agenix -e otel-collector-env.age
    printf 'Login email: '; read -r EMAIL
    HASH=$(mkpasswd -m bcrypt -R 12)
+   printf 'JWT_SECRET=%s\n' "$(hex 32)" | agenix -e traceway-env.age
+   printf 'TRACEWAY_TOKEN=%s\n' "$TOKEN" | agenix -e otel-collector-env.age
    agenix -e traceway-bootstrap.age <<EOF
    organization: { name: Home, timezone: America/Chicago }
    users:
@@ -352,8 +354,7 @@ matching and will miss things. Before adding a unit, read its log:
    projects:
      - { name: wheezertbts, framework: opentelemetry, token: $TOKEN }
    EOF
-   unset TOKEN HASH EMAIL
-   cd -
+   )
    ```
 2. Commit the three files, then `sudo nixos-rebuild test --flake .#wheezertbts`
    on the server, the checks below, and `switch`.
