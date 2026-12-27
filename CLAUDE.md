@@ -363,18 +363,19 @@ host NOT administered by the person using it, NOT yet installed).
 Traceway (telemetry -> alerts -> SRE agent). Phase 1, telemetry, is merged (#61)
 and was started on the server on 2026-12-26: both units active, port 8790
 refused from the desktop, and a planted kernel line arrived redacted. Phase 2,
-alerts (branch traceway-alerts): written, NOT applied on the server. Verified in
-a VM (checks.alerts-vm, against a real ntfy): a watched unit's failure gives the
-usual push plus one Issue and one alert, and later failures join that Issue; any
-other failed service or disk mount alerts once, instance name removed, and says
-when it is over; so does a full disk; a stopped collector is noticed; ntfy still
-pushes with Traceway stopped, and the Issue catches up. Also run once, with the
-real 60 s poll: a 45-minute backup stop raises no false "No metrics". NOT
-verified: `traceway-alerts` on the real server, the Traceway Cloud monitor and
-its email, /boot and the btrfs pool in the filesystem metrics (their two disk
-rules are silent if those are missing), and how long the 04:15 stop really is.
-Read the Logs page for private data before the agent gets access. Next: the
-agent (branch traceway-sre-agent).
+alerts (#63): started on the server with `nixos-rebuild test` and applied there
+on 2026-12-27; `alert-test` gave the usual push at once and the Traceway alert
+on homelab-sre 5 s later. Verified in a VM (checks.alerts-vm, against a real
+ntfy): a watched unit's failure gives the usual push plus one Issue and one
+alert, and later failures join that Issue; any other failed service or disk
+mount alerts once, instance name removed, and says when it is over; so does a
+full disk; a stopped collector is noticed; ntfy still pushes with Traceway
+stopped, and the Issue catches up. Also run once, with the real 60 s poll: a
+45-minute backup stop raises no false "No metrics". NOT verified: the switch,
+the Traceway Cloud monitor and its email, /boot and the btrfs pool in the
+filesystem metrics (their two disk rules are silent if those are missing), and
+how long the 04:15 stop really is. Read the Logs page for private data before
+the agent gets access. Next: the agent (branch traceway-sre-agent).
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with
