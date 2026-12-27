@@ -198,7 +198,7 @@ host NOT administered by the person using it, NOT yet installed).
   nginx's bare 413 never meets a résumé the app would take.
   MemoryMax/TasksMax sit on `millhand-ui@` alone, as options
   (boardMemoryMax/boardTasksMax) an admin raises rather than hard-coded
-  numbers; the 2G default is a quarter of the 8 GB server, and past it systemd
+  numbers; the 2G default is an eighth of the 16 GB server, and past it systemd
   restarts that one board (default OOMPolicy=stop). MemorySwapMax=0 beside
   them is load-bearing: the server has swap, and without it a board at its cap
   swaps into it and is OOM-killed only once that shared swap is full.
@@ -330,7 +330,7 @@ frame-automata from the store with a throwaway home: the RX 9070 XT is used
 through Vulkan, and a downloaded Gemma 4 E2B answered a chat request (~139
 tok/s). NOT verified: the unit on the real desktop, access from the laptop, the
 browser app, a model that fills the VRAM, agent connections, and NVIDIA. Server
-not done: its GTX 1650 (4 GB, Vulkan) and 8 GB RAM are shared with Jellyfin and the TV seat.
+not done: its GTX 1650 (4 GB, Vulkan) and 16 GB RAM are shared with Jellyfin and the TV seat.
 
 Burp Suite pin (pkgs/burpsuite, branch burpsuite-pin): 2026.12.4 on jdk25,
 built for frame-automata and frame-automobile (one store path), NOT switched on

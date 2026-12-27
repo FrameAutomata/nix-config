@@ -1000,7 +1000,7 @@ in
         systemd MemoryMax for each board (`millhand-ui@`), which also gets no
         swap. A board runs node merges and LibreOffice résumé renders (several
         candidates per tailored résumé) on a server every other service shares
-        (8 GB on wheezertbts), so a runaway render meets the OOM killer inside
+        (16 GB on wheezertbts), so a runaway render meets the OOM killer inside
         its own board instead of squeezing the box; systemd then restarts that
         board. Raise it if a board's journal shows OOM kills during ordinary
         renders.
