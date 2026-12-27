@@ -36,6 +36,8 @@ in
     };
 
   testScript = traceway.helpers + ''
+    import time
+
     HOUSEHOLD, SRE = "homelab", "homelab-sre"
 
     def pushes(topic):

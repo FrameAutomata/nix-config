@@ -241,6 +241,28 @@ host NOT administered by the person using it, NOT yet installed).
   Traceway groups by it. Keep modules/notify.nix free of all this: its pushes
   must work with Traceway down. `alert-test` is a unit that fails on purpose.
   After any change run checks.alerts-vm (tests/alerts.nix)
+- modules/workstation/traceway-sre-agent.nix (frame-automata only, wired in
+  hosts/frame-automata/sre-agent.nix) — the Traceway AI SRE Agent: a New Issue
+  alert ends in a draft PR or an issue here. Log text is hostile input and the
+  agent's own command allowlist runs anything (`rg --pre`), so the BUBBLEWRAP
+  SANDBOX is the boundary: no credential goes into it, ever. The Anthropic key and
+  the Traceway token are added by traceway-sre-egress (Caddy on two unix sockets,
+  the sandbox's whole network); GitHub tokens come one at a time from
+  traceway-sre-github-token@ and only the agent outside can ask. Load-bearing: the
+  agent runs git OUTSIDE the sandbox in the folder Claude edited, so .git is
+  read-only in there, the job folder above it too (or it could be renamed away),
+  and the `git` wrapper refuses a worktree with a nested repository (its
+  core.fsmonitor would run with GitHub access). The sandbox sees a closure, not
+  /nix/store, and never the Nix daemon (a fixed-output build has network): the dry
+  build has its own store and database, which is why every flake input's source
+  is in the closure. Allowed commands ignore their arguments because the agent
+  allows any. `sre-agent` renders the unit's own settings for systemd-run: change
+  agentUnit, never one of the two. After any change here run checks.sre-agent-vm
+  (a hostile stand-in for Claude tries every way out). The App has no Workflows
+  permission; do not add it. Runbook: README "Traceway SRE agent"
+- main is closed by a GitHub ruleset to all but the admin and deploy keys (README
+  "Protecting main"): update-workstations.yml pushes with MAIN_DEPLOY_KEY from the
+  `main` environment, and `gh pr merge` needs --admin.
 - modules/common/default.nix is the all-hosts base; the files beside it
   ({nvidia,intel-gpu,amdgpu,audio}.nix) are opt-in per host. audio.nix =
   PipeWire, imported by modules/workstation AND hosts/wheezertbts/tv.nix —
@@ -347,8 +369,9 @@ host NOT administered by the person using it, NOT yet installed).
   runner and on both workstations), then pkgs/burpsuite/update.sh (commits pin.json, not the
   lock; builds the workstations' burpsuite, which checks the jar against
   PortSwigger's published checksum). Pushes to main as github-actions[bot]; Monday's
-  autoUpgrade then deploys it. Pushes straight to main, so it gates itself (a
-  GITHUB_TOKEN push never triggers ci.yml) and its actions are SHA-pinned.
+  autoUpgrade then deploys it. Pushes straight to main with a deploy key, so it gates
+  itself before the push (ci.yml runs too, but afterwards) and its actions are
+  SHA-pinned.
   The server's `nixpkgs` is deliberately NOT bumped there (no autoUpgrade; a
   lock it is not running would ride along on its next unrelated switch).
   Expect those bot commits on main; pull before bumping other inputs
@@ -371,11 +394,20 @@ alert, and later failures join that Issue; any other failed service or disk
 mount alerts once, instance name removed, and says when it is over; so does a
 full disk; a stopped collector is noticed; ntfy still pushes with Traceway
 stopped, and the Issue catches up. Also run once, with the real 60 s poll: a
-45-minute backup stop raises no false "No metrics". NOT verified: the switch,
-the Traceway Cloud monitor and its email, /boot and the btrfs pool in the
-filesystem metrics (their two disk rules are silent if those are missing), and
-how long the 04:15 stop really is. Read the Logs page for private data before
-the agent gets access. Next: the agent (branch traceway-sre-agent).
+45-minute backup stop raises no false "No metrics". Seen since on the server:
+the filesystem chart by mount. NOT verified: the switch, the Traceway Cloud
+monitor and its email, and how long the 04:15 stop really is. Read the Logs page
+for private data before the agent gets access.
+Phase 3, the agent (branch traceway-sre-agent): written, NOT switched on
+frame-automata, autoStart off. Verified in a VM (checks.sre-agent-vm): a failing
+unit becomes a redacted commit and a draft PR; a hostile stand-in for Claude
+reaches no key, token, private file, network or Nix daemon and cannot touch .git;
+a planted repository stops the job. Run once in the same VM: the real Claude Code
+2.1.354 against an imitation of the API, where `--check` passed and both allowed
+commands ran. NOT verified: a real Anthropic key and its real cost, the real
+GitHub App (its token refused on main), the deploy key and the ruleset, and
+anything on the desktop itself. Before setting autoStart, look at `sre-agent
+check` and one `sre-agent task`.
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never
 started; renamed `magnitude-serve` (branch magnitude-unit-name). A NixOS VM with

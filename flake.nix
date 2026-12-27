@@ -91,6 +91,8 @@
         kinect2pipe = final.callPackage ./pkgs/kinect2pipe { };
         magnitude = final.callPackage ./pkgs/magnitude { };
         traceway = final.callPackage ./pkgs/traceway { };
+        traceway-cli = final.callPackage ./pkgs/traceway-cli { };
+        traceway-sre-agent = final.callPackage ./pkgs/traceway-sre-agent { };
         # Not callPackage: its .override would know only this file's arguments
         # and break discord.override { withOpenASAR = ...; } and nixpkgs' tests.
         discord = prev.discord.overrideAttrs (import ./pkgs/discord);
@@ -108,6 +110,22 @@
       # of these is deleting one string here; CI derives its host list from
       # what is left, so there is no second edit.
       hostsPendingInstall = [ "wonudesktop" ];
+
+      # The source of every input, and of theirs, for the SRE agent's dry
+      # builds. `follows = ""` above points an input back at this flake, so it
+      # is a closure, and the flake itself is left out of it.
+      inputSources =
+        let
+          node = flake: {
+            key = flake.outPath;
+            inputs = flake.inputs or { };
+          };
+          nodes = builtins.genericClosure {
+            startSet = map node (builtins.attrValues self.inputs);
+            operator = n: map node (builtins.attrValues n.inputs);
+          };
+        in
+        builtins.filter (source: source != self.outPath) (map (n: n.key) nodes);
 
       hostChecks = nixpkgs.lib.mapAttrs' (
         name: cfg: nixpkgs.lib.nameValuePair "host-${name}" cfg.config.system.build.toplevel
@@ -231,6 +249,16 @@
             agenix.nixosModules.default
             shared
             fromUnstable
+            # Set here for the same reason as Millhand's package above.
+            (
+              { pkgs, ... }:
+              {
+                tracewaySreAgent = {
+                  formatter = self.formatter.${pkgs.stdenv.hostPlatform.system};
+                  flakeInputs = inputSources;
+                };
+              }
+            )
           ]
           ++ claudeDesktop;
         };
@@ -334,6 +362,17 @@
           # stored. The second also covers traceway-alerts.nix.
           telemetry-vm = pkgs.testers.runNixOSTest ./tests/telemetry.nix;
           alerts-vm = pkgs.testers.runNixOSTest ./tests/alerts.nix;
+
+          # The SRE agent from alert to pull request, with stand-ins for GitHub
+          # and Claude. Run it after touching traceway-sre-agent.nix: it is what
+          # proves Claude's sandbox holds.
+          sre-agent-vm = (pkgs.extend (import ./tests/sre-agent-fakes.nix)).testers.runNixOSTest (
+            import ./tests/sre-agent.nix {
+              inherit inputSources;
+              formatter = self.formatter.${system};
+              source = self.outPath;
+            }
+          );
 
           # The fileset narrows the input to .nix files only. Depending on
           # `${self}` instead would rebuild this on any tracked file — and 17%
