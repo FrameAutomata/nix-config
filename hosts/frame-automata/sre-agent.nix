@@ -10,7 +10,7 @@ in
   imports = [ ../../modules/workstation/traceway-sre-agent.nix ];
 
   age.secrets = {
-    sre-anthropic-key.file = ./secrets/sre-anthropic-key.age;
+    sre-claude-token.file = ./secrets/sre-claude-token.age;
     sre-github-app-key.file = ./secrets/sre-github-app-key.age;
     sre-traceway-token.file = ./secrets/sre-traceway-token.age;
   };
@@ -22,7 +22,7 @@ in
     githubAppId = "TODO";
     commitName = "TODO[bot]";
     commitEmail = "TODO";
-    anthropicKeyFile = config.age.secrets.sre-anthropic-key.path;
+    claudeTokenFile = config.age.secrets.sre-claude-token.path;
     githubAppKeyFile = config.age.secrets.sre-github-app-key.path;
     tracewayTokenFile = config.age.secrets.sre-traceway-token.path;
   };

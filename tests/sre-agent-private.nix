@@ -4,6 +4,6 @@
   "/run/agenix/planted"
   "/home/admin/.ssh/id_ed25519"
   "/root/planted"
-  "/run/sre-secrets/anthropic-key"
+  "/run/sre-secrets/claude-token"
   "/run/sre-secrets/github-app-key"
 ]

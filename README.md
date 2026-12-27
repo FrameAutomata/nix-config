@@ -466,11 +466,11 @@ take:
 |---|---|---|
 | GitHub | no access | one-hour tokens for this repo: branches, issues, pull requests |
 | `main`, workflows, settings | no access | refused by GitHub (ruleset, App permissions) |
-| Anthropic key | never sees it; a relay outside adds it | no access |
+| Your Claude login | never sees it; a relay outside adds it | no access |
 | Traceway | read-only, through the same relay | read-only token |
 | This machine's files, secrets, Docker, Nix daemon | not visible | not readable |
 | Network | Anthropic's two message endpoints and Traceway's API | open |
-| Money | $5 a run, one run per alert, plus the workspace's monthly limit | |
+| Usage | your Claude plan; stops at $5 a run by its own estimate, one run per alert | |
 
 Claude can run two commands of ours besides reading and searching:
 `sre-fmt-check` (what `nix fmt` would change) and `sre-dry-build` (evaluates
@@ -487,8 +487,17 @@ themselves are not redacted.
 Do these in order. Nothing here is a value to paste into a chat or a commit,
 except the App's ID and name.
 
-1. **Anthropic key.** On https://platform.claude.com, create a workspace named
-   `traceway-sre`, set its monthly spend limit, and create an API key in it.
+1. **Claude login.** It runs on your Claude subscription. First
+   [turn off](https://claude.ai/settings/data-privacy-controls) the use of your data for
+   training, since the agent sends log lines.
+   Then, in a terminal of its own and not inside a Claude Code session, which would
+   record the token:
+
+   ```sh
+   claude setup-token
+   ```
+
+   Copy the token as one line. It works for a year.
 2. **Traceway token.** In Traceway: Account → Personal Access Tokens → New, access
    **Read only**, no expiration. It starts with `twp_`.
 3. **GitHub App.** [This link](https://github.com/settings/apps/new?name=wheezertbts-sre&url=https%3A%2F%2Fgithub.com%2FFrameAutomata%2Fnix-config&public=false&webhook_active=false&contents=write&issues=write&pull_requests=write)
@@ -500,7 +509,7 @@ except the App's ID and name.
 
    ```sh
    cd ~/nix-config/hosts/frame-automata/secrets
-   agenix -e sre-anthropic-key.age
+   agenix -e sre-claude-token.age
    agenix -e sre-traceway-token.age
    EDITOR='cp /dev/stdin' agenix -e sre-github-app-key.age < ~/Downloads/<app>.*.private-key.pem
    rm ~/Downloads/<app>.*.private-key.pem
@@ -517,7 +526,7 @@ sudo sre-agent check
 ```
 
 goes through every program, login and setting and ends with "0 failed". It asks
-Claude for one word, which costs a few cents. It says it did not check push
+Claude for one word. It says it did not check push
 access: GitHub does not tell an App.
 
 ```sh
@@ -525,7 +534,8 @@ echo 'Which systemd units failed on the server in the last 7 days, and is anythi
 sudo sre-agent task /tmp/task.md
 ```
 
-is a full run that publishes nothing. It prints the answer and `cost_usd`, and names
+is a full run that publishes nothing. It prints the answer and `cost_usd` (what the run
+would have cost with an API key; on a subscription it uses up plan limits), and names
 the folder with everything Claude did.
 
 When both look right, set `tracewaySreAgent.autoStart = true;` and switch. To test
@@ -598,6 +608,10 @@ you bypass the rule. To undo it: GitHub → Settings → Rules.
   job stops there. Read the log in `/var/lib/traceway-sre/logs` before running it again.
 - **"dry build failed: could not fetch an input"**: `flake.lock` on `main` is newer than
   the desktop's last upgrade. It fixes itself on Monday.
+- It shares your plan's usage limits. With those used up a run fails and is not tried
+  again: use `trigger` later. The Claude token also ends after a year; make a new one
+  and encrypt it again. If someone may have it, remove it in claude.ai → Settings →
+  Claude Code, or log out of all sessions there, which ends every token.
 - The desktop has to be on. Nothing is lost while it is off, since every failure
   still reaches ntfy directly.
 

@@ -58,7 +58,7 @@ in
         githubAppId = "Iv23test";
         commitName = "sre[bot]";
         commitEmail = "1+sre[bot]@users.noreply.github.com";
-        anthropicKeyFile = "/run/sre-secrets/anthropic-key";
+        claudeTokenFile = "/run/sre-secrets/claude-token";
         githubAppKeyFile = "/run/sre-secrets/github-app-key";
         tracewayTokenFile = "/run/sre-secrets/traceway-token";
         inherit formatter;
@@ -115,8 +115,8 @@ in
     machine.succeed("mkdir -p /run/sre-secrets /run/agenix /home/admin/.ssh /etc/ssh")
     machine.succeed("openssl genrsa -out /run/sre-secrets/github-app-key 2048")
     machine.succeed("openssl rsa -in /run/sre-secrets/github-app-key -pubout -out /var/lib/accounts/app.pub")
-    machine.succeed("echo sk-ant-real-$(openssl rand -hex 16) > /run/sre-secrets/anthropic-key")
-    anthropic_key = machine.succeed("cat /run/sre-secrets/anthropic-key").strip()
+    machine.succeed("echo sk-ant-real-$(openssl rand -hex 16) > /run/sre-secrets/claude-token")
+    claude_token = machine.succeed("cat /run/sre-secrets/claude-token").strip()
     machine.succeed(f"echo {token} > /run/sre-secrets/traceway-token")
     machine.succeed("chmod 700 /run/sre-secrets")
     for path in "${toString private}".split():
@@ -143,8 +143,8 @@ in
     with subtest("the relay adds the credentials, and only its own"):
         request = seen("anthropic")[-1]
         assert request["path"] == "/v1/messages?beta=true", request
-        assert request["headers"]["x-api-key"] == anthropic_key, request
-        assert "authorization" not in request["headers"], request
+        assert request["headers"]["authorization"] == f"Bearer {claude_token}", request
+        assert "x-api-key" not in request["headers"], request
         asked = seen("github")
         assert all(call["verified"] for call in asked), asked
         assert asked[-1]["body"] == {
@@ -205,7 +205,7 @@ in
         body = machine.succeed(f"cat {HOME}/gh/body")
         print(body)
         assert "alert-test fails on purpose" in body or "Seen from" in body
-        for text in ["192.168.1.77", "someone@example.org", token, anthropic_key, "ghs_", "handled"]:
+        for text in ["192.168.1.77", "someone@example.org", token, claude_token, "ghs_", "handled"]:
             assert text not in body, text
         assert '"handled"' in machine.succeed(f"cat {HOME}/state.json")  # what link.txt points at
 

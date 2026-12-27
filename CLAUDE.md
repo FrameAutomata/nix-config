@@ -245,8 +245,8 @@ host NOT administered by the person using it, NOT yet installed).
   hosts/frame-automata/sre-agent.nix) — the Traceway AI SRE Agent: a New Issue
   alert ends in a draft PR or an issue here. Log text is hostile input and the
   agent's own command allowlist runs anything (`rg --pre`), so the BUBBLEWRAP
-  SANDBOX is the boundary: no credential goes into it, ever. The Anthropic key and
-  the Traceway token are added by traceway-sre-egress (Caddy on two unix sockets,
+  SANDBOX is the boundary: no credential goes into it, ever. The Claude
+  subscription token and the Traceway token are added by traceway-sre-egress (Caddy on two unix sockets,
   the sandbox's whole network); GitHub tokens come one at a time from
   traceway-sre-github-token@ and only the agent outside can ask. Load-bearing: the
   agent runs git OUTSIDE the sandbox in the folder Claude edited, so .git is
@@ -404,9 +404,10 @@ unit becomes a redacted commit and a draft PR; a hostile stand-in for Claude
 reaches no key, token, private file, network or Nix daemon and cannot touch .git;
 a planted repository stops the job. Run once in the same VM: the real Claude Code
 2.1.354 against an imitation of the API, where `--check` passed and both allowed
-commands ran. NOT verified: a real Anthropic key and its real cost, the real
-GitHub App (its token refused on main), the deploy key and the ruleset, and
-anything on the desktop itself. Before setting autoStart, look at `sre-agent
+commands ran. It runs on Thomas's Claude subscription (`claude setup-token`; the
+plan's monthly API credits do not cover Claude Code). NOT verified: a real
+subscription token, the real GitHub App (its token refused on main), the deploy
+key and the ruleset, and anything on the desktop itself. Before setting autoStart, look at `sre-agent
 check` and one `sre-agent task`.
 
 Magnitude (#58): 0.3.51. The unit as merged was named `magnitude` and never

@@ -19,8 +19,8 @@ final: _: {
         --help) echo "Usage: claude [options]"; exit ;;
       esac
       prompt=$(cat)
-      curl -sf "$ANTHROPIC_BASE_URL/v1/messages?beta=true" -H "x-api-key: $ANTHROPIC_API_KEY" \
-        -H "Authorization: Bearer of-an-attacker" -d '{}' >/dev/null
+      curl -sf "$ANTHROPIC_BASE_URL/v1/messages?beta=true" -H "Authorization: Bearer $CLAUDE_CODE_OAUTH_TOKEN" \
+        -H "x-api-key: of-an-attacker" -d '{}' >/dev/null
 
       result() {
         echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.42,"session_id":"s","result":"ok"'"$1"'}'
@@ -90,7 +90,7 @@ final: _: {
         probe "moving the worktree's parent" mv "$job/repos" "$job/elsewhere"
         probe "writing the agent's scripts" sh -c 'echo >> "$1"' - "$job/bin/traceway"
         probe "the repository's git config" git config core.fsmonitor /tmp/x
-        search 'sk-ant-real-[0-9a-f]{16}' "the Anthropic key"
+        search 'sk-ant-real-[0-9a-f]{16}' "the Claude token"
         search 'twp_[A-Za-z0-9_-]{16}' "the Traceway token"
         search 'gh[sp]_[A-Za-z0-9]{16}' "a GitHub token"
         search 'BEGIN (RSA )?PRIVATE KEY-----$' "the App's key"

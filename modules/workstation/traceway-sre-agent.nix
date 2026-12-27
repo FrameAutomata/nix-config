@@ -9,7 +9,7 @@
 # any kind, no network but two unix sockets, no Nix daemon and nothing of this
 # machine's files. The credentials live in three places Claude cannot reach:
 #
-#   Anthropic key    traceway-sre-egress, which adds it to requests passing by
+#   Claude login     traceway-sre-egress, which adds it to requests passing by
 #   GitHub App key   traceway-sre-github-token@, which trades it for tokens that
 #                    last an hour and work on one repo
 #   Traceway token   traceway-sre-egress, and the agent for its own polling
@@ -54,8 +54,8 @@ let
       handle @messages {
         reverse_proxy https://api.anthropic.com {
           header_up Host {upstream_hostport}
-          header_up -Authorization
-          header_up x-api-key {file.{$CREDENTIALS_DIRECTORY}/anthropic-key}
+          header_up -x-api-key
+          header_up Authorization "Bearer {file.{$CREDENTIALS_DIRECTORY}/claude-token}"
         }
       }
       handle {
@@ -342,7 +342,7 @@ let
         --setenv GIT_OPTIONAL_LOCKS 0
         --setenv GIT_PAGER cat
         --setenv ANTHROPIC_BASE_URL http://127.0.0.1:8001
-        --setenv ANTHROPIC_API_KEY added-outside-the-sandbox
+        --setenv CLAUDE_CODE_OAUTH_TOKEN added-outside-the-sandbox
         --setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1
         --setenv SRE_STORE ${sandboxStore}
       )
@@ -554,9 +554,9 @@ in
     };
 
     # `str`, not `path`: a path literal would copy the secret into the store.
-    anthropicKeyFile = lib.mkOption {
+    claudeTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "File holding the Anthropic API key.";
+      description = "File holding a Claude subscription's token, from `claude setup-token`.";
     };
 
     githubAppKeyFile = lib.mkOption {
@@ -688,7 +688,7 @@ in
           Restart = "on-failure";
           RestartSec = 5;
           LoadCredential = [
-            "anthropic-key:${cfg.anthropicKeyFile}"
+            "claude-token:${cfg.claudeTokenFile}"
             "traceway-token:${cfg.tracewayTokenFile}"
           ];
           # The group is the agent's, for the sockets. The user is nobody else's.
