@@ -137,7 +137,7 @@ final: _: {
       case "$1 ''${2:-}" in
         "--version "*) echo "gh version 2.108.0" ;;
         "auth status" | "label create") ;;
-        "repo view") echo '{"nameWithOwner":"FrameAutomata/nix-config","url":"https://github.com/FrameAutomata/nix-config","viewerPermission":null}' ;;
+        "repo view") echo '{"nameWithOwner":"FrameAutomata/nix-config","url":"https://github.com/FrameAutomata/nix-config","viewerPermission":""}' ;;
         "pr list" | "issue list") echo '[]' ;;
         "pr create" | "issue create")
           cat > "$log/body"
