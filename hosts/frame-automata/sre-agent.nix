@@ -19,9 +19,9 @@ in
     serverUrl = "https://traceway.${site.baseDomain}";
     project = "wheezertbts";
     githubRepo = "FrameAutomata/nix-config";
-    githubAppId = "TODO";
-    commitName = "TODO[bot]";
-    commitEmail = "TODO";
+    githubAppId = "Iv23liW1lWcFgGOKFdVb";
+    commitName = "wheezertbts-sre[bot]";
+    commitEmail = "374401360+wheezertbts-sre[bot]@users.noreply.github.com";
     claudeTokenFile = config.age.secrets.sre-claude-token.path;
     githubAppKeyFile = config.age.secrets.sre-github-app-key.path;
     tracewayTokenFile = config.age.secrets.sre-traceway-token.path;
