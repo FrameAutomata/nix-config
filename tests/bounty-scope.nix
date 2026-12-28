@@ -429,8 +429,27 @@ in
         assert len(seen("hackerone")) == before
         assert [r["path"] for r in seen("anywhere")] == ["/allowed", "/from-notes"]
 
+    with subtest("a text goes to Claude only as long as the user lets it"):
+        def shop():
+            machine.succeed("sleep 1.1")
+            before = len(seen("anthropic"))
+            status, said = run_as("hunter", "sync-program shop")
+            return status == 0, said, len(seen("anthropic")) - before
+
+        for word in ("on", "off"):
+            assert_in("only you can decide this", run_as("hunter", f"program-rules reader shop {word}")[1])
+        status, screen = program_rules("reader", "shop", "off")
+        assert status == 0 and "no data under this name yet" in screen, screen
+        for _ in range(2):
+            ok, said, asked = shop()
+            assert (ok, asked) == (False, 0) and "shop: reader-off, data of" in said, (said, asked)
+        assert "!blog.acme.test" in as_hunter(f"cat {STATE}/shop/scope.txt")
+        status, screen = program_rules("reader", "shop", "on", answers=[["(yes or quit)? ", "yes"]])
+        assert status == 0, screen
+        ok, said, asked = shop()
+        assert ok and asked > 0, (said, asked)
+
     with subtest("a folder moves to another program only after a question"):
-        assert run_as("hunter", "sync-program shop")[0] == 0
         as_hunter("mkdir moved && printf '*.acme.test\\n!mine.acme.test\\n' > moved/scope.txt")
         later = [["method:automated-scanning", ""], ["method:brute-force", ""]]
         everything = [["all, pick or quit? ", "all"], ["method:ai-tools", "y"], *later]

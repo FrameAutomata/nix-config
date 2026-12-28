@@ -1555,6 +1555,10 @@ In use:
   folder to a program, and `… approve <handle>` answers what waits. Always the full path:
   something in your shell's PATH could stand in front of it. It asks for your password
   every time.
+- `sudo /run/current-system/sw/bin/program-rules reader <handle> off` keeps a program's text
+  away from Claude. For a program that does not want its data in an AI, run it **before
+  the first sync**, which would send the text. A "never" to AI tools, or a ban in the
+  policy, does the same for all later texts, until you say yes to one of the two.
 - `program-rules show` and `check-scope <url> <bug type> <method>` only read.
 
 In a folder that was never imported, the hooks do nothing. `bountyScope.requireImport`
@@ -1567,7 +1571,7 @@ changes that for folders that hold the template's guards.
 2. **Claude token.** In a terminal of its own, not inside a Claude Code session, which
    would record it: `claude setup-token`. Not the SRE agent's: revoking one should not
    stop the other. It works for a year. The texts of private programs go to Claude with
-   it, so your account should not allow training on them.
+   it, unless you turn that off for one, so your account should not allow training on them.
 3. **Encrypt both** in that same terminal, and commit the two files. Each `read` waits
    for a paste and shows nothing:
 
@@ -1598,6 +1602,8 @@ has to refuse, and in any other folder it has to stay silent.
   a text that nobody has read yet all stop testing until the next good `sync-program`.
 - **`reader-failed`**: the reason is in the journal as `api_error_status`. 401 is an old
   Claude token, 429 a plan with its limits used up.
+- **`reader-off`**: you, or a ban on AI tools, keep the program's text from Claude. A sync
+  does not help; `sudo … program-rules reader <handle> on` does, and then a sync.
 - **A folder that is copied or moved** is blocked. Work in the imported one, or import
   the new one.
 - **The guards are the version in `flake.lock`.** After a fix in the template:
