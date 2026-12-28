@@ -260,6 +260,27 @@ so past the memory cap the OOM killer acts inside that board, rather than the
 board filling the server's swap, and systemd restarts it; if its journal shows
 that during ordinary renders, raise the option.
 
+### A few applications ready each day
+
+For a board with owner mode on, Millhand can get its best few roles ready to
+apply to by hand once a day and send that person one Discord message: a count and
+a link to their board, never a company or a role.
+
+```sh
+sudo millhand-packets <handle> on 12     # any time after 12:00; asks for the webhook
+sudo millhand-packets <handle> now       # build and send once, to try it
+sudo millhand-packets <handle> off
+```
+
+Pick an hour after their cloud daily has usually finished. The webhook is made in
+Discord (a channel only they can read: Edit Channel → Integrations → Webhooks).
+Each new application spends the board's provider key; one already prepared costs
+nothing. Turning it on also lets the hourly refresh send that board's card moves
+to their copy, so nobody has to press Push; each time some are waiting costs about
+2 of that account's Actions minutes. `millhand-list` shows the hour as PACKETS. A
+failed build pushes to ntfy without saying what it was building; the names stay in
+the board's checkout (`career-ops/output/packets.log`).
+
 ### Keeping a board current
 
 A new Millhand feature reaches a board only once the person's copy has merged
@@ -305,7 +326,7 @@ URL from a secret, is Millhand's.)
    sudo rm -rf /var/lib/private/millhand/<handle> /var/lib/millhand/<handle>
    ```
 5. The restic backups still hold `/var/lib/private/millhand/<handle>` and
-   `/var/lib/millhand-boards/<handle>.env` (login, copy, token, provider keys)
+   `/var/lib/millhand-boards/<handle>.env` (login, copy, token, provider keys, Discord webhook)
    until those snapshots age out (7 daily, 4 weekly, 6 monthly: about six
    months), in the local repo and in B2, which copies it nightly. To purge
    sooner, rewrite the local repo first (the nightly copy would otherwise put
