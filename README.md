@@ -407,7 +407,7 @@ echo '<3>canary someone@example.org 203.0.113.9 token=abc123' | sudo tee /dev/km
 
 | Problem | Noticed by | Goes to |
 |---|---|---|
-| A unit in `ntfy.notifyOnFailure` failed | `homelab-notify@`, as before, with its last log lines | ntfy `homelab` |
+| A unit in `ntfy.notifyOnFailure` failed | `homelab-notify@`, as before, with its last log lines (left out for `ntfy.privateUnits`: Millhand's and its sign-in's) | ntfy `homelab` |
 | The same, for the SRE agent | a Traceway Issue, one per unit | ntfy `homelab-sre` |
 | Any other service, or a disk's mount, failed | Traceway, within about two minutes | ntfy `homelab` |
 | A disk is over 80% (`/boot`: 75%) | Traceway | ntfy `homelab` |

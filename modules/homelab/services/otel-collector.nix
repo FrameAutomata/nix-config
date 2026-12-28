@@ -135,6 +135,10 @@ let
       by = "\${1}/<path>";
     }
     {
+      match = ''(/var/lib/private/millhand)/[^"':]*'';
+      by = "\${1}/<path>";
+    }
+    {
       match = ''/home/[^/\s"':,]+'';
       by = "/home/<user>";
     }

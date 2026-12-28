@@ -13,6 +13,17 @@ in
       imports = [ traceway.node ];
 
       homelab.services.ntfy.enable = true;
+      homelab.services.ntfy.privateUnits = [ "diary" ];
+      systemd.services."diary@" = {
+        onFailure = [ "homelab-notify@%N.service" ];
+        serviceConfig.Type = "oneshot";
+        script = "echo leakedline; exit 1";
+      };
+      systemd.services.copier = {
+        onFailure = [ "homelab-notify@copier.service" ];
+        serviceConfig.Type = "oneshot";
+        script = "echo 'error: open /var/lib/private/millhand/leakedname/reports/001-leakedcorp.md: denied'; exit 1";
+      };
       # this script asks far more often than a phone does
       services.ntfy-sh.settings.visitor-request-limit-exempt-hosts = "127.0.0.1";
       systemd.services.traceway.environment.NOTIFICATION_POLL_SECONDS = "5";
@@ -128,6 +139,18 @@ in
             time.sleep(11)
             move_clock(25)
         wait_for_push(HOUSEHOLD, "Over: A unit failed", "board@<instance>.service")
+
+    with subtest("a private unit's alert leaves its log lines out"):
+        machine.fail("systemctl start diary@one")
+        push = wait_for_push(HOUSEHOLD, "machine: diary@one failed", "journalctl -u 'diary@one'")
+        print(push)
+        command = push["message"].split("sudo ")[1]
+        machine.fail("systemctl start diary@one")
+        assert machine.succeed(command + " -o cat | grep -c leakedline").strip() == "1"
+        assert machine.succeed("journalctl -u diary@one -o cat | grep -c leakedline").strip() == "2"
+        machine.fail("systemctl start copier")
+        wait_for_push(HOUSEHOLD, "machine: copier failed", "error: open /var/lib/private/millhand/<path>: denied")
+        assert "leaked" not in json.dumps(pushes(HOUSEHOLD) + pushes(SRE))
 
     with subtest("ntfy does not need Traceway, and Traceway catches up"):
         machine.succeed("systemctl stop traceway opentelemetry-collector")
