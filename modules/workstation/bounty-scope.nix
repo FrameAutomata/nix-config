@@ -62,13 +62,7 @@ let
         chmod -R u+w $root
         rm -r $root/tools/bounty_scope/tests
         patchShebangs --host $root/tools
-        ${lib.optionalString cfg.requireImport ''
-          substituteInPlace $root/.claude/hooks/scope-guard --replace-fail \
-            'or ask the user to import this one."' \
-            'or ask the user to import this one."
-          elif [[ -z $stop && -e $project/.claude/hooks/scope-guard ]]; then
-            stop="this folder was never imported, so nothing says which rules hold here. Ask the user to run program-rules import."'
-        ''}
+        ${lib.optionalString cfg.requireImport "touch $root/.claude/hooks/require-import"}
         ln -s $root/tools/{sync-program,program-rules} $out/bin
         makeWrapper $root/tools/check-scope $out/bin/check-scope \
           --set PATH ${guardPath} --unset BOUNTY_GUARDS

@@ -131,17 +131,20 @@ class Fake(BaseHTTPRequestHandler):
 
     def hackerone(self, path, body, mode):
         *start, last = path.split("/")
+        handle = (start + [last])[4:5]
         if "down" in mode:
             return self.answer(500, {})
         if "redirect" in mode:
             return self.answer(302, {}, Location="https://elsewhere.test/stolen")
-        if start == ["", "v1", "hackers", "programs"] and last == "acme":
+        if handle not in (["acme"], ["shop"]):
+            return self.answer(404, {})
+        if start == ["", "v1", "hackers", "programs"]:
             if "slow" in mode:
                 time.sleep(10)
             return self.answer(200, {"data": {"id": "9", "attributes": {
-                "handle": "acme", "submission_state": "open", "gateway": False,
+                "handle": last, "submission_state": "open", "gateway": False,
                 "open_scope": False, "policy": f"{AI}\n{CSRF}\n{words('policy')}"}}})
-        if start != ["", "v1", "hackers", "programs", "acme"] or last == "bounty_table":
+        if start != ["", "v1", "hackers", "programs", *handle] or last == "bounty_table":
             return self.answer(404, {})
         return self.answer(200, {"data": rows(last, mode), "links": {}})
 

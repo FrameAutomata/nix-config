@@ -271,9 +271,8 @@ host NOT administered by the person using it, NOT yet installed).
   The managed hooks run on EVERY Bash, WebFetch and MCP call of every Claude Code
   session on that machine, so an error in guardHook blocks all of them. The settings
   file is a copy, not a link, or Claude Code warns. The template's paths (/var/lib/bounty-*, the socket, the sudo
-  command) are fixed in its code: change both or neither. requireImport patches the
-  template's scope-guard with substituteInPlace and fails the build when that line
-  moves. The user is NOT in the docker group there, on purpose. The two secrets are
+  command) are fixed in its code: change both or neither. requireImport puts
+  an empty file `require-import` beside the packaged guards. The user is NOT in the docker group there, on purpose. The two secrets are
   encrypted to the host key only, so `agenix -r` needs it. After any change run
   checks.bounty-scope-vm. Runbook: README "Bug bounty scope service"
 - main is closed by a GitHub ruleset to all but the admin and deploy keys (README

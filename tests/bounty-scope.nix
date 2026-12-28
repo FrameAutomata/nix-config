@@ -394,6 +394,16 @@ in
         assert hook("/home/hunter/notes", command="nuclei -u https://www.acme.test/") == ""
         assert_in("is gone", curl("/home/hunter/never", "www.acme.test"))
 
+    with subtest("a hook takes no time worth noticing"):
+        call = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"}})
+        for folder in ("/home/hunter/notes", FOLDER):
+            for entry in settings["hooks"]["PreToolUse"]:
+                [guard] = entry["hooks"]
+                run = f"echo {quote(call)} | CLAUDE_PROJECT_DIR={folder} {guard['command']}"
+                took = machine.succeed(f"su - hunter -c {quote(f'S=$(date +%s%N); for i in 1 2 3 4 5 6 7 8 9 10; do {run}; done; echo $(( ($(date +%s%N) - S) / 10000000 ))')}")
+                print(f"TIME {folder} {guard['command'].rpartition('-bounty-')[2]}: {took.strip()} ms")
+                assert int(took) < 2000, took
+
     with subtest("the environment of a hook does not decide"):
         as_hunter("echo 'exit 0' > notes/quit; mkdir notes/bin; printf '#!/bin/sh\necho true\n' > notes/bin/jq; chmod +x notes/bin/jq")
         for env in ("BASH_ENV=/home/hunter/notes/quit", "PATH=/home/hunter/notes/bin:$PATH",
@@ -419,11 +429,33 @@ in
         assert len(seen("hackerone")) == before
         assert [r["path"] for r in seen("anywhere")] == ["/allowed", "/from-notes"]
 
+    with subtest("a folder moves to another program only after a question"):
+        assert run_as("hunter", "sync-program shop")[0] == 0
+        as_hunter("mkdir moved && printf '*.acme.test\\n!mine.acme.test\\n' > moved/scope.txt")
+        later = [["method:automated-scanning", ""], ["method:brute-force", ""]]
+        everything = [["all, pick or quit? ", "all"], ["method:ai-tools", "y"], *later]
+        for handle, answers, moves in (
+                ("acme", [["all, pick or quit? ", "all"], *later], True),
+                ("shop", [["belongs to acme. Move it to shop", "quit"]], False),
+                ("shop", [["belongs to acme. Move it to shop", "yes"], *everything], True)):
+            before = machine.succeed(f"cat {DECISIONS}/folders")
+            status, screen = program_rules("import", handle, "/home/hunter/moved", answers=answers)
+            assert (status == 0) == moves, screen
+            assert (machine.succeed(f"cat {DECISIONS}/folders") != before) == moves
+        listed = machine.succeed(f"cat {DECISIONS}/folders")
+        assert "shop\t/home/hunter/moved\n" in listed and "acme\t/home/hunter/moved" not in listed, listed
+        assert_in("mine.acme.test", as_hunter("cat moved/scope.txt"))
+        assert_in("marked out of scope", curl("/home/hunter/moved", "mine.acme.test"))
+
     with subtest("when HackerOne fails, testing stops until the next good sync"):
         fakes("down")
         ok, said = sync()
         assert not ok and "fetch-failed: program: status 500" in said, said
         assert status_file() == ["blocked", "fetch-failed"]
+        # What was asked is on record, also when nothing came of it.
+        asked = [json.loads(line) for line in as_hunter(f"cat {STATE}/acme/requests.jsonl").splitlines()]
+        assert {r["method"] for r in asked} == {"GET"} and asked[-1]["status"] == 500, asked[-3:]
+        assert asked[-1]["url"].endswith("/v1/hackers/programs/acme"), asked[-1]
         assert_in("the last fetch from HackerOne failed", curl(FOLDER, "www.acme.test"))
         assert curl("/home/hunter/notes", "www.acme.test") == ""
         assert check_scope("www.acme.test") == "no"
