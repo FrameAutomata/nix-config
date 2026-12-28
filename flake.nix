@@ -58,6 +58,16 @@
       url = "github:FrameAutomata/Millhand";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # The desktop's bug bounty scope service runs this repo's tools, and its
+    # hooks this repo's guards. As files: they get their python and jq from the
+    # host's nixpkgs. A fix in the template reaches the desktop only through
+    # `nix flake update bug-bounty-template`, so look at what changed first:
+    # these hooks see every command that Claude Code runs there.
+    bug-bounty-template = {
+      url = "github:FrameAutomata/bug-bounty-template";
+      flake = false;
+    };
   };
 
   outputs =
@@ -70,6 +80,7 @@
       claude-code,
       claude-desktop,
       millhand,
+      bug-bounty-template,
       ...
     }:
     let
@@ -257,6 +268,7 @@
                   formatter = self.formatter.${pkgs.stdenv.hostPlatform.system};
                   flakeInputs = inputSources;
                 };
+                bountyScope.source = bug-bounty-template;
               }
             )
           ]
@@ -372,6 +384,14 @@
               formatter = self.formatter.${system};
               source = self.outPath;
             }
+          );
+
+          # The bug bounty scope service with the real Claude Code, and
+          # stand-ins for HackerOne and Anthropic. Run it after touching
+          # bounty-scope.nix and after updating bug-bounty-template: it is what
+          # proves that the tokens and the rules are out of the agent's reach.
+          bounty-scope-vm = (pkgs.extend claude-code.overlays.default).testers.runNixOSTest (
+            import ./tests/bounty-scope.nix { source = bug-bounty-template; }
           );
 
           # The fileset narrows the input to .nix files only. Depending on

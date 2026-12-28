@@ -30,7 +30,8 @@ sudo nixos-rebuild switch --rollback             # undo
   with HDR, on the GTX 1650's HDMI)
 - `hosts/frame-automata/` — desktop config + its own agenix secrets; also holds
   the `admin` key that edits *both* sets, so it is the recovery path if either
-  host key rotates
+  host key rotates — except for its two `bounty-*` secrets, which only its host
+  key opens
 - `hosts/frame-automobile/` — laptop config; no secrets and no key in `keys.nix`
 - `hosts/wonudesktop/` — second desktop (5800X3D / RTX 2070 Super), someone
   else's daily driver; NVIDIA gaming layer in its own `gpu.nix`, no secrets yet
@@ -53,7 +54,10 @@ sudo nixos-rebuild switch --rollback             # undo
   NetworkManager WireGuard profile, toggled from the network applet
   `traceway-sre-agent.nix`, on the desktop only, investigates the server's
   failures and opens draft pull requests here — see
-  [Traceway SRE agent](#traceway-sre-agent-frame-automata--wheezertbts)
+  [Traceway SRE agent](#traceway-sre-agent-frame-automata--wheezertbts).
+  `bounty-scope.nix`, on the desktop only too, keeps bug bounty rules where no
+  agent can edit them — see
+  [Bug bounty scope service](#bug-bounty-scope-service-frame-automata)
 - `modules/homelab-client/` — the *using* side: tailnet, ntfy alerts, mounts
 - `modules/notify.nix` — ntfy failure alerts, shared by server and clients
 - `tests/` — VM tests, run by hand (`nix build -L .#checks.x86_64-linux.telemetry-vm`)
@@ -1032,7 +1036,9 @@ mount error on first access, not at build time.
 If this host is ever reinstalled its host key changes, so the secret becomes
 undecryptable: enroll the new `/etc/ssh/ssh_host_ed25519_key.pub` in `keys.nix`
 and rekey with `agenix -r` from that directory. The `admin` key is what makes
-that recoverable.
+that recoverable. The two `bounty-*` files are not encrypted to it: delete them
+first and create them again as in
+[Bug bounty scope service](#bug-bounty-scope-service-frame-automata).
 
 **5. The Surfshark key**, through agenix — see
 [Surfshark](#surfshark-the-three-workstations).
@@ -1523,6 +1529,83 @@ frontmatter.
 - Burp Community throttles Intruder and has no Collaborator; the MCP extension
   degrades accordingly.
 
+## Bug bounty scope service (`frame-automata`)
+
+`modules/workstation/bounty-scope.nix` turns a HackerOne program into rules that
+Claude Code cannot step around: which hosts and paths may be tested, how fast, and
+with which methods. The tools and guards come from the
+[bug bounty template](https://github.com/FrameAutomata/bug-bounty-template). Here they
+get tokens the agent never sees, and hooks it cannot edit.
+
+| | the agent, as you | the service | you, with your password |
+|---|---|---|---|
+| HackerOne's token, Claude's token | not readable | one unit each, which sees nothing else | in agenix |
+| The rules, `/var/lib/bounty-scope` | readable | writes them | |
+| Your decisions, `/var/lib/bounty-decisions` | readable | readable | `program-rules` writes them |
+| The hooks, `/etc/claude-code` | readable | | this repo |
+
+What a program writes is read by a Claude with no tools and no network but a relay to
+Anthropic. It can only point at lines; the rules are made from those lines without it.
+
+In use:
+
+- `sync-program <handle>` fetches a program. Claude Code runs it by itself when a session
+  starts in an imported folder. The agent may run it too.
+- `sudo /run/current-system/sw/bin/program-rules import <handle> <folder>` binds a hunting
+  folder to a program, and `… approve <handle>` answers what waits. Always the full path:
+  something in your shell's PATH could stand in front of it. It asks for your password
+  every time.
+- `program-rules show` and `check-scope <url> <bug type> <method>` only read.
+
+In a folder that was never imported, the hooks do nothing. `bountyScope.requireImport`
+changes that for folders that hold the template's guards.
+
+### One-time setup
+
+1. **HackerOne token.** hackerone.com → Settings → API Token → Create. Note the
+   identifier too.
+2. **Claude token.** In a terminal of its own, not inside a Claude Code session, which
+   would record it: `claude setup-token`. Not the SRE agent's: revoking one should not
+   stop the other. It works for a year. The texts of private programs go to Claude with
+   it, so your account should not allow training on them.
+3. **Encrypt both** in that same terminal, and commit the two files. Each `read` waits
+   for a paste and shows nothing:
+
+   ```sh
+   cd ~/nix-config/hosts/frame-automata/secrets
+   read -rs T && printf '%s\n' "$T" | agenix -e bounty-hackerone-token.age; unset T   # identifier:token
+   read -rs T && printf '%s\n' "$T" | agenix -e bounty-claude-token.age; unset T
+   ```
+4. **Switch, then reboot.** Until then your sessions keep the old groups: no access to
+   the rules, and still to docker.
+
+To change a token, delete its file first: only this host's key opens the old one.
+
+### Checking it
+
+```sh
+sync-program <handle>        # ends with "ok" and counts
+journalctl -u 'bounty-scope*' --since -10min
+```
+
+In an imported folder, ask Claude Code to `curl` a host that is out of scope: the hook
+has to refuse, and in any other folder it has to stay silent.
+`nix build .#checks.x86_64-linux.bounty-scope-vm` tries all of it against stand-ins.
+
+### Things that will bite
+
+- **"testing is stopped"** names its reason. Data older than 24 hours, a failed fetch or
+  a text that nobody has read yet all stop testing until the next good `sync-program`.
+- **`reader-failed`**: the reason is in the journal as `api_error_status`. 401 is an old
+  Claude token, 429 a plan with its limits used up.
+- **A folder that is copied or moved** is blocked. Work in the imported one, or import
+  the new one.
+- **The guards are the version in `flake.lock`.** After a fix in the template:
+  `nix flake update bug-bounty-template`, run the check above, switch.
+- **`sudo program-rules` is only as good as your shell.** The agent runs as you and could
+  put a fake `sudo` in your shell's files. This stops mistakes and most tricks, not
+  somebody who is after your password.
+
 ## Local models (the two admin workstations)
 
 [Magnitude](https://github.com/magnitudedev/magnitude) (`pkgs/magnitude`,
@@ -1574,18 +1657,21 @@ in `~/.config/opencode/opencode.json`:
 
 | | Docker | Podman |
 | --- | --- | --- |
-| Runs as | root, through the `docker` group | you, no daemon |
+| Runs as | root: `sudo docker` on the desktop, the `docker` group on the laptop | you, no daemon |
 | Use it for | a project's own compose files and scripts | an image you do not trust |
 | Ports below 1024 | yes | no |
 | Compose | `docker compose` | `podman compose` |
 
 Being in the `docker` group is root without a password, for you and for
-anything running as you, agents included. The two engines keep separate images
+anything running as you, agents included. That is why the desktop's user is not
+in it: it would be the way around the
+[bug bounty scope service](#bug-bounty-scope-service-frame-automata). A script
+that calls `docker` itself needs `sudo` there. The two engines keep separate images
 and containers. Both run and build arm64
 (`docker buildx build --platform linux/arm64 .`) through qemu, slowly.
 
-**Log out and back in after the first switch**, or `docker` answers
-`permission denied` on the socket: group membership is read at login.
+**On the laptop, log out and back in after the first switch**, or `docker`
+answers `permission denied` on the socket: group membership is read at login.
 
 ### Things that will bite
 
