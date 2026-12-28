@@ -73,6 +73,7 @@ let
   lastPort = 8899;
 
   hosted = lib.getExe' cfg.package "millhand-hosted";
+  packets = lib.getExe' cfg.package "millhand-packets";
   home = "/var/lib/millhand/%i";
   checkout = "${home}/checkout";
 
@@ -213,7 +214,7 @@ let
   gitAuth = ''git -c credential.helper= -c "credential.helper=!gh auth git-credential"'';
 
   # Shared by every script that reads the registry. Values are written only by
-  # the commands below, which admit nothing but [A-Za-z0-9._/-], so a plain
+  # the commands below, which admit nothing but [A-Za-z0-9._/:-], so a plain
   # line read is exact and nothing is ever sourced.
   prelude = ''
     registry=${registry}
@@ -274,6 +275,10 @@ let
       return "$rc"
     }
   '';
+
+  # The day each board's packets were last built, so a sweep that runs hourly
+  # builds them once, and a day the box was off at the hour still gets its run.
+  packetsState = "/var/lib/millhand-packets";
 
   # Not every script calls every shared helper.
   withPrelude =
@@ -341,6 +346,7 @@ let
         # A checkout reaches pipeline/hosted.py by a template merge and then the
         # nightly fast-forward, so an older one is normal, not an error.
         has_hosted() { [ -e "${privateRoot}/$1/checkout/pipeline/hosted.py" ]; }
+        has_packets() { [ -e "${privateRoot}/$1/checkout/pipeline/packets.py" ]; }
         need_hosted() {
           has_hosted "$1" || die "$1's checkout predates hosted setup (no pipeline/hosted.py). It arrives once their copy merges the Millhand template update; the nightly fast-forward, or sudo systemctl start millhand-update@$1, then brings it here."
         }
@@ -525,7 +531,7 @@ let
     [ -e "$f" ] || die "$handle has no board (millhand-list)"
     # Unlinked before it stops, so a sign-in in between meets the no-board
     # page rather than a 502.
-    rm -f "$f" "$(export_record "$handle")"
+    rm -f "$f" "$(export_record "$handle")" "${packetsState}/$handle"
     regen_maps
     systemctl stop "millhand-ui@$handle.service"
     echo "detached $handle: its sign-in no longer reaches a board, and its token is gone."
@@ -533,13 +539,14 @@ let
   '';
 
   listCommand = adminCommand "millhand-list" ''
-    printf '%-14s %-20s %-36s %-5s %-5s %s\n' HANDLE GITHUB COPY PORT OWNER BOARD
+    printf '%-14s %-20s %-36s %-5s %-5s %-7s %s\n' HANDLE GITHUB COPY PORT OWNER PACKETS BOARD
     for h in $(attached); do
       f=$(envfile "$h")
       owner=off
       [ -z "$(getv UI_REMOTE_OWNER "$f")" ] || owner=on
-      printf '%-14s %-20s %-36s %-5s %-5s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
-        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" \
+      hour=$(getv PACKETS_HOUR "$f")
+      printf '%-14s %-20s %-36s %-5s %-5s %-7s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
+        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" "''${hour:-off}" \
         "$(systemctl is-active "millhand-ui@$h.service" || true)"
     done
   '';
@@ -636,6 +643,63 @@ let
     fi
     systemctl restart "millhand-ui@$handle.service"
     echo "restarted the board; sudo millhand-check $handle shows what it can do now"
+  '';
+
+  # The webhook is a credential (whoever holds it can post there), so it comes
+  # on a hidden prompt or stdin like a provider key.
+  packetsCommand = adminCommand "millhand-packets" ''
+    usage() {
+      echo "usage: millhand-packets <handle> on <hour 0-23>   (Discord webhook on stdin or prompted; empty keeps the one set)" >&2
+      echo "       millhand-packets <handle> off|now" >&2
+      exit 2
+    }
+    [ $# -ge 2 ] || usage
+    handle=$1
+    f=$(board_file "$handle")
+    case "$2" in
+      on)
+        [ $# -eq 3 ] || usage
+        [[ "$3" =~ ^([0-9]|1[0-9]|2[0-3])$ ]] || die "'$3' is not an hour from 0 to 23"
+        # Without it the kits it builds could not be opened, and Millhand's
+        # guard on what a build fetches is off.
+        [ -n "$(getv UI_REMOTE_OWNER "$f")" ] || die "turn owner mode on first: sudo millhand-owner $handle on"
+        if [ -t 0 ]; then
+          read -rsp "Discord webhook for $handle (Enter keeps the one set): " hook
+          echo >&2
+        else
+          IFS= read -r hook || true
+        fi
+        [ -n "$hook" ] || hook=$(getv PACKETS_DISCORD_WEBHOOK "$f")
+        [[ "$hook" =~ ^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$ ]] \
+          || die "that does not look like a Discord webhook (https://discord.com/api/webhooks/...)"
+        setv "$f" PACKETS_DISCORD_WEBHOOK "$hook"
+        setv "$f" PACKETS_HOUR "$3"
+        setv "$f" PUSH_ON_REFRESH true
+        systemctl restart "millhand-ui@$handle.service"
+        echo "packets on for $handle: built once a day after ''${3}:00 on the board's provider key, and its card moves now go to its copy with the hourly refresh (about 2 Actions minutes each time one is waiting)"
+        has_packets "$handle" \
+          || echo "note: this checkout has no pipeline/packets.py yet, so nothing is built until their copy takes the Millhand template update" >&2
+        ;;
+      off)
+        [ $# -eq 2 ] || usage
+        unsetv "$f" PACKETS_DISCORD_WEBHOOK
+        unsetv "$f" PACKETS_HOUR
+        unsetv "$f" PUSH_ON_REFRESH
+        systemctl restart "millhand-ui@$handle.service"
+        echo "packets off for $handle; its webhook is forgotten, and its card moves wait for Push again"
+        ;;
+      now)
+        [ $# -eq 2 ] || usage
+        [ -n "$(getv PACKETS_HOUR "$f")" ] || die "packets are off for $handle (millhand-packets $handle on <hour>)"
+        has_packets "$handle" || die "$handle's checkout has no pipeline/packets.py yet; it arrives with the Millhand template update"
+        unit="millhand-packets@$handle.service"
+        rc=0
+        systemctl start "$unit" || rc=$?
+        run_scrubbed journalctl -u "$unit" -I -o cat --no-pager
+        exit "$rc"
+        ;;
+      *) usage ;;
+    esac
   '';
 
   seedArgs = transientArgs {
@@ -814,6 +878,39 @@ let
         else
           echo "$h: update failed:" >&2
           journalctl -u "$unit" -I -o cat --no-pager | sed "s/^/$h: /" >&2
+          status=1
+        fi
+      done
+      exit "$status"
+    '';
+  };
+
+  packetsAll = withPrelude {
+    name = "millhand-packets-boards";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnused
+      config.systemd.package
+    ];
+    # The day is recorded before the build: a failed one pages and is not tried
+    # again until tomorrow, or it would spend the key and message the person
+    # every hour. What it printed stays in its own journal: this unit's output
+    # goes to the household's ntfy topic when one fails.
+    text = ''
+      status=0
+      today=$(date +%F)
+      now=$(date +%-H)
+      for h in $(attached); do
+        hour=$(getv PACKETS_HOUR "$(envfile "$h")")
+        [ -n "$hour" ] || continue
+        [ "$now" -ge "$hour" ] || continue
+        [ "$(cat "${packetsState}/$h" 2>/dev/null)" != "$today" ] || continue
+        [ -e "${privateRoot}/$h/checkout/pipeline/packets.py" ] || continue
+        printf '%s\n' "$today" >"${packetsState}/$h"
+        if systemctl start "millhand-packets@$h.service"; then
+          echo "$h: packets built"
+        else
+          echo "$h: packets failed; see journalctl -u millhand-packets@$h" >&2
           status=1
         fi
       done
@@ -1030,6 +1127,7 @@ in
       keyCommand
       seedCommand
       checkCommand
+      packetsCommand
     ];
 
     systemd.tmpfiles.rules = [
@@ -1216,6 +1314,42 @@ in
         };
       };
 
+      # The board's own identity and limits: it fetches postings and renders
+      # résumés as the board does.
+      "millhand-packets@" = {
+        description = "Build the Millhand board's packets (%i)";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        partOf = [ "millhand-boards.service" ];
+        environment = boardEnv // {
+          PACKETS_BOARD_URL = "https://${vhost}";
+        };
+        serviceConfig = boardIdentity // {
+          Type = "oneshot";
+          WorkingDirectory = checkout;
+          ExecStart = packets;
+          TimeoutStartSec = "1h";
+          UnsetEnvironment = [
+            "GH_TOKEN"
+            "UI_PASSWORD"
+          ];
+          MemoryMax = cfg.boardMemoryMax;
+          MemorySwapMax = "0";
+          TasksMax = cfg.boardTasksMax;
+        };
+      };
+
+      millhand-packets = {
+        description = "Build the day's packets on every Millhand board that asked for them";
+        after = [ "millhand-boards.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe packetsAll;
+          StateDirectory = baseNameOf packetsState;
+          StateDirectoryMode = "0700";
+        };
+      };
+
       millhand-boards = {
         description = "Start every attached Millhand board";
         wantedBy = [ "multi-user.target" ];
@@ -1257,6 +1391,11 @@ in
     };
 
     systemd.timers = {
+      # Later in the hour than the refresh, whose results it builds from.
+      millhand-packets = {
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "*:30";
+      };
       millhand-refresh = lib.mkIf (cfg.refreshInterval != null) {
         wantedBy = [ "timers.target" ];
         timerConfig = {
@@ -1276,6 +1415,7 @@ in
 
     homelab.services.ntfy.notifyOnFailure = [
       "millhand-boards"
+      "millhand-packets"
       "oauth2-proxy"
     ]
     ++ lib.optional (cfg.refreshInterval != null) "millhand-refresh"

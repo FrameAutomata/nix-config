@@ -203,7 +203,11 @@ host NOT administered by the person using it, NOT yet installed).
   as made, or a slow GitHub breaks the once-a-day bound. The jobs vhost's
   clientMaxBodySize stays explicit and above the app's own résumé cap, so
   nginx's bare 413 never meets a résumé the app would take.
-  MemoryMax/TasksMax sit on `millhand-ui@` alone, as options
+  `millhand-packets@` builds a board's daily applications under the board's
+  identity; the hourly `millhand-packets` sweep starts it once a day after the
+  hour in that board's registry file (runtime state, so no person's schedule is
+  in this repo) and never relays its output, which reaches the household topic.
+  MemoryMax/TasksMax sit on `millhand-ui@` and `millhand-packets@`, as options
   (boardMemoryMax/boardTasksMax) an admin raises rather than hard-coded
   numbers; the 2G default is an eighth of the 16 GB server, and past it systemd
   restarts that one board (default OOMPolicy=stop). MemorySwapMax=0 beside
