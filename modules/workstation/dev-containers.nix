@@ -12,7 +12,8 @@
 #
 # Membership of the `docker` group is passwordless root, because the socket
 # will bind-mount / into a privileged container. It is granted per host, on the
-# user it belongs to, rather than silently from here.
+# user it belongs to, rather than silently from here: frame-automobile does, and
+# frame-automata does not, where it is `sudo docker`.
 {
   config,
   lib,

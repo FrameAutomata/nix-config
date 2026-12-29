@@ -23,6 +23,22 @@
         "type": "github"
       }
     },
+    "bug-bounty-template": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798500405,
+        "narHash": "sha256-DmyxeoF9jBMGzqJvQqs+t141ZVG+63Z5zXGgpTYgYDo=",
+        "owner": "FrameAutomata",
+        "repo": "bug-bounty-template",
+        "rev": "b5112c698245a08eac8ec125eb0e72171a02f133",
+        "type": "github"
+      },
+      "original": {
+        "owner": "FrameAutomata",
+        "repo": "bug-bounty-template",
+        "type": "github"
+      }
+    },
     "claude-code": {
       "inputs": {
         "nixpkgs": [
@@ -135,6 +151,7 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
+        "bug-bounty-template": "bug-bounty-template",
         "claude-code": "claude-code",
         "claude-desktop": "claude-desktop",
         "millhand": "millhand",

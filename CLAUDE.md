@@ -264,6 +264,21 @@ host NOT administered by the person using it, NOT yet installed).
   agentUnit, never one of the two. After any change here run checks.sre-agent-vm
   (a hostile stand-in for Claude tries every way out). The App has no Workflows
   permission; do not add it. Runbook: README "Traceway SRE agent"
+- modules/workstation/bounty-scope.nix (frame-automata only, wired in
+  hosts/frame-automata/bounty-scope.nix) — keeps the rules of a HackerOne program
+  where no agent can edit them. The tools and guards are the bug-bounty-template
+  input's (flake = false): a fix there needs `nix flake update bug-bounty-template`.
+  Load-bearing: the units with a token write nothing, and the one that writes the
+  rules has no token and no network; the reader (real Claude Code, no tools) runs in
+  systemd's confinement with loopback only, its token added by bounty-scope-egress; the
+  user's decisions are root's, and `program-rules` asks for the password every time.
+  The managed hooks run on EVERY Bash, WebFetch and MCP call of every Claude Code
+  session on that machine, so an error in guardHook blocks all of them. The settings
+  file is a copy, not a link, or Claude Code warns. The template's paths (/var/lib/bounty-*, the socket, the sudo
+  command) are fixed in its code: change both or neither. requireImport puts
+  an empty file `require-import` beside the packaged guards. The user is NOT in the docker group there, on purpose. The two secrets are
+  encrypted to the host key only, so `agenix -r` needs it. After any change run
+  checks.bounty-scope-vm. Runbook: README "Bug bounty scope service"
 - main is closed by a GitHub ruleset to all but the admin and deploy keys (README
   "Protecting main"): update-workstations.yml pushes with MAIN_DEPLOY_KEY from the
   `main` environment, and `gh pr merge` needs --admin.
@@ -284,8 +299,9 @@ host NOT administered by the person using it, NOT yet installed).
   MCP registrations are per-user ~/.claude state, NOT declared — a store copy
   would be read-only to the tool that updates them; API keys live in
   ~/.config/claude-via/*.token, read at run time, never in the store) and
-  dev-containers.nix (rootful docker, socket-activated, `docker` group granted in
-  each host's extraGroups = passwordless root, taken knowingly; rootless podman;
+  dev-containers.nix (rootful docker, socket-activated, `docker` group = passwordless
+  root, so only the laptop grants it in extraGroups; the desktop uses `sudo docker`;
+  rootless podman;
   arm64 binfmt. Load-bearing: BOTH loopback keys in daemon.settings (`ip` covers
   only the default bridge, not compose's networks, and docker bypasses the NixOS
   firewall); compose reaches podman via containers.conf compose_providers, NOT
@@ -387,6 +403,15 @@ host NOT administered by the person using it, NOT yet installed).
 - Plan & rationale: claude-code-homelab-plan.md / service-plan.md (Claude project)
 
 ## Current phase note
+Bug bounty scope service (modules/workstation/bounty-scope.nix, branch bounty-scope):
+written, NOT switched on frame-automata, and its two secrets do not exist yet, so
+the host evaluates only with them. Built for frame-automata with dummy secrets.
+Verified in a VM (checks.bounty-scope-vm) with the template's tools and the real Claude
+Code as reader and as agent, HackerOne and Anthropic played by fakes: a sync, the
+import and approval at a terminal, the hooks in an imported folder, a copy and an
+unrelated one, what each unit and user can reach. NOT verified: the real HackerOne
+API and a real reading by Claude, Claude Desktop's sessions, and the switch itself.
+
 Traceway (telemetry -> alerts -> SRE agent). Phase 1, telemetry, is merged (#61)
 and was started on the server on 2026-12-26: both units active, port 8790
 refused from the desktop, and a planted kernel line arrived redacted. Phase 2,

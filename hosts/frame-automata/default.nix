@@ -8,6 +8,7 @@ in
   imports = [
     ./hardware-configuration.nix
     ./filesystems.nix
+    ./bounty-scope.nix
     ./kinect.nix
     ./magnitude.nix
     ./sre-agent.nix
@@ -38,11 +39,9 @@ in
     extraGroups = [
       "networkmanager"
       "wheel"
-      # Root without a password: the docker socket will bind-mount / into a
-      # privileged container, bypassing the sudo prompt this host otherwise
-      # requires. Granted knowingly; dev-containers.nix has rootless podman for
-      # anything untrusted.
-      "docker"
+      # Not "docker": its socket is root without a password, and so a way for
+      # an agent around everything that bounty-scope.nix keeps out of its reach.
+      # `sudo docker` still works, and podman needs neither.
     ];
   };
 
