@@ -11,16 +11,31 @@
   hostName,
   endpoint,
   notifyOnFailure,
+  # Units whose log lines stay on this machine: everyone who can reach the
+  # topic reads the alert. A template is named once, without its @.
+  privateUnits ? [ ],
 }:
 
 let
   script = pkgs.writeShellScript "homelab-notify" ''
     unit="$1"
-    # -I scopes to the failed invocation; without it a one-line failure ships
-    # 14 lines of an older run. Journal tail rides stdin, not argv — argv is
-    # world-readable in /proc.
-    body=$(${pkgs.systemd}/bin/journalctl -u "$unit" -I -n 15 --no-pager -o cat \
-      | ${pkgs.coreutils}/bin/tail -c 3800)
+    case " ${toString privateUnits} " in
+      *" ''${unit%%@*} "*)
+        # systemd names the run that failed; -I would show a later one.
+        run="-I"
+        [ -z "''${MONITOR_INVOCATION_ID:-}" ] || run="--invocation=$MONITOR_INVOCATION_ID"
+        body="Its log can hold private details, so it is not sent here. On ${hostName}: sudo journalctl -u '$unit' $run"
+        ;;
+      *)
+        # -I scopes to the failed invocation; without it a one-line failure ships
+        # 14 lines of an older run. Journal tail rides stdin, not argv — argv is
+        # world-readable in /proc.
+        # The file names on a board name employers, and a backup prints them.
+        body=$(${pkgs.systemd}/bin/journalctl -u "$unit" -I -n 15 --no-pager -o cat \
+          | ${pkgs.gnused}/bin/sed -E "s#(/var/lib/private/millhand)/[^\"':]*#\1/<path>#g" \
+          | ${pkgs.coreutils}/bin/tail -c 3800)
+        ;;
+    esac
     # An empty body makes ntfy answer 400, so curl -f fails and the alert is
     # lost precisely when something is wrong. Send a placeholder instead.
     [ -n "$body" ] || body="(no journal output for $unit)"

@@ -24,6 +24,7 @@ in
             echo 'jwt eyJhbGciOiJIUzI1NiJ9.eyJsZWFrIjoxfQ.leak-5 pat ghp_leak6leak6leak6'
             echo 'GET https://leakuser:leak-7@example.org/update?domains=leak-8&token=leak-9 done'
             echo 'open /home/leakhome/notes and /mnt/media/Private/someone/leak file.pdf'
+            echo 'open /var/lib/private/millhand/leakhandle/reports/001-leak-corp.md: permission denied'
             echo 'Device: /dev/sda, S/N:LEAK10, WWN:5-leak11-1, /dev/disk/by-id/ata-LEAK12'
             echo 'hello LeakyMember, for user leakname'
             echo 'kept: connect to 127.0.0.1:8222 at 12:34:56 failed on pci 0000:01:00.0'

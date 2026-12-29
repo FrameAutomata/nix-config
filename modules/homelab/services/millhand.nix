@@ -1421,6 +1421,18 @@ in
     ++ lib.optional (cfg.refreshInterval != null) "millhand-refresh"
     ++ lib.optional (cfg.updateInterval != null) "millhand-update";
 
+    # Their logs name the employers and roles a person is looking at, and the
+    # addresses people sign in with.
+    homelab.services.ntfy.privateUnits = [
+      "millhand-boards"
+      "millhand-packets"
+      "millhand-provision"
+      "millhand-refresh"
+      "millhand-ui"
+      "millhand-update"
+      "oauth2-proxy"
+    ];
+
     # Every tracker and report: the only copy outside an Actions cache that
     # evicts after 7 idle days. Stopping the starter stops every board and any
     # provisioning in flight (PartOf), and starting it brings them back.

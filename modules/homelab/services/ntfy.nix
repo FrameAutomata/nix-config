@@ -1,6 +1,7 @@
 # ntfy push notifications + the OnFailure plumbing: modules register their
 # critical units in homelab.services.ntfy.notifyOnFailure and a failure
-# pushes the unit's last log lines to the household topic.
+# pushes the unit's last log lines to the household topic, or only the fact of
+# it for a unit in privateUnits.
 {
   config,
   lib,
@@ -14,7 +15,7 @@ let
   port = 2586;
   notify = import ../../notify.nix {
     inherit config pkgs lib;
-    inherit (cfg) notifyOnFailure;
+    inherit (cfg) notifyOnFailure privateUnits;
     hostName = config.networking.hostName;
     endpoint = "http://127.0.0.1:${toString port}/${cfg.topic}";
   };
@@ -36,6 +37,15 @@ in
         exception, enrolled wholesale below: vhost modules create certs
         implicitly, so per-module registration would just duplicate
         nixpkgs' cert naming.
+      '';
+    };
+    privateUnits = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "millhand-ui" ];
+      description = ''
+        Units (a template without its @) whose failure alert leaves out their
+        log lines, because the topic has no sign-in.
       '';
     };
   };
