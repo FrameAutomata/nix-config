@@ -28,6 +28,13 @@ in
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
+  # DC_DISABLE_SUBVP_FAMS. Waking from sleep, amdgpu can fail to allocate the
+  # hidden "phantom plane" that SubVP needs with two monitors; the display
+  # firmware then hangs and leaves a black screen with a frozen cursor (RX 9070
+  # XT, 7.3.10 and 7.3.11). SubVP only lets the VRAM clock drop at idle, so the
+  # price is some idle power. Drop this once drm/amd#6307 is fixed.
+  boot.kernelParams = [ "amdgpu.dcdebugmask=0x20000" ];
+
   services.hardware.openrgb = {
     enable = true;
     motherboard = "amd";
