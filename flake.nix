@@ -244,7 +244,10 @@
             (
               { pkgs, ... }:
               {
-                homelab.services.millhand.package = millhand.packages.${pkgs.stdenv.hostPlatform.system}.board;
+                homelab.services.millhand = {
+                  package = millhand.packages.${pkgs.stdenv.hostPlatform.system}.board;
+                  formFiller = millhand.packages.${pkgs.stdenv.hostPlatform.system}.form-filler;
+                };
               }
             )
           ];
@@ -392,6 +395,15 @@
           # proves that the tokens and the rules are out of the agent's reach.
           bounty-scope-vm = (pkgs.extend claude-code.overlays.default).testers.runNixOSTest (
             import ./tests/bounty-scope.nix { source = bug-bounty-template; }
+          );
+
+          # Millhand's form filler, and a board beside one. Run both after
+          # touching millhand*.nix, and after updating nixpkgs or millhand: they
+          # are what proves that Chromium's own sandbox works in there, and that
+          # neither reaches the home network.
+          form-filler-vm = pkgs.testers.runNixOSTest (import ./tests/form-filler.nix { inherit millhand; });
+          millhand-board-vm = pkgs.testers.runNixOSTest (
+            import ./tests/millhand-board.nix { inherit millhand; }
           );
 
           # The fileset narrows the input to .nix files only. Depending on

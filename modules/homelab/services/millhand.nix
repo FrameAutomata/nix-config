@@ -85,6 +85,8 @@ let
   boardEnv = ghEnv // {
     HOME = home;
     PYTHONUNBUFFERED = "1";
+    # Where the links in its Discord messages lead.
+    PACKETS_BOARD_URL = "https://${vhost}";
   };
   uiEnv = boardEnv // {
     UI_LAN = "1";
@@ -96,13 +98,10 @@ let
   };
 
   # The board fetches the postings people paste and runs node and LibreOffice
-  # over what it fetched. Millhand guards its own fetch; this covers every
-  # other process, in every unit carrying a board's identity: the clone and
-  # update units too, since the board can write the .git/config that git obeys
-  # there. IPv6 is not here because boardUser has no IPv6 socket at all.
-  # DNS is not cut only because the host's resolvers are public
-  # (networking.nameservers = homelab.upstreamDNS): a LAN resolver there would
-  # be fenced for any lookup that does not go through nsncd.
+  # over what it fetched. Millhand guards its own fetch; privateNetworks covers
+  # every other process, in every unit carrying a board's identity: the clone
+  # and update units too, since the board can write the .git/config that git
+  # obeys there.
   #
   # Loopback stays open because nginx and the hourly refresh reach the board
   # over it, and that is the fence's known hole: through 127.0.0.1 every
@@ -111,44 +110,9 @@ let
   # Scrutiny and Navidrome among them. Millhand's fetch of a pasted link
   # refuses loopback; node, LibreOffice, npm and git do not. The fix is
   # serving the board on a unix socket (uvicorn --uds, nginx proxy_pass unix:,
-  # curl --unix-socket for the refresh) and then adding "localhost" here.
-  privateNetworks = [
-    "10.0.0.0/8"
-    "172.16.0.0/12"
-    "192.168.0.0/16"
-    "169.254.0.0/16"
-    "100.64.0.0/10"
-    # One-way traffic still reaches every LAN device: Wake-on-LAN, SSDP,
-    # devices that take broadcast commands.
-    "224.0.0.0/4"
-    "255.255.255.255/32"
-  ];
-
-  hardening = {
-    NoNewPrivileges = true;
-    PrivateTmp = true;
-    PrivateDevices = true;
-    ProtectSystem = "strict";
-    ProtectHome = true;
-    ProtectProc = "invisible";
-    ProtectClock = true;
-    ProtectHostname = true;
-    ProtectKernelTunables = true;
-    ProtectKernelModules = true;
-    ProtectKernelLogs = true;
-    ProtectControlGroups = true;
-    RestrictNamespaces = true;
-    RestrictRealtime = true;
-    RestrictSUIDSGID = true;
-    LockPersonality = true;
-    RestrictAddressFamilies = [
-      "AF_INET"
-      "AF_INET6"
-      "AF_UNIX"
-    ];
-    SystemCallArchitectures = "native";
-    UMask = "0077";
-  };
+  # curl --unix-socket for the refresh) and then adding "localhost" to a
+  # board's IPAddressDeny, as the form filler has it.
+  inherit (import ./millhand-fence.nix) hardening privateNetworks;
 
   # A board's own identity: one dynamic user per person, its state dir the
   # only thing it can write. boardUser alone is that identity without the
@@ -170,11 +134,23 @@ let
     # way, and the board runs node and LibreOffice down paths nobody listed.
     SystemCallErrorNumber = "EPERM";
     IPAddressDeny = privateNetworks;
+    # A socket is a way around the line above: the Nix daemon builds a
+    # derivation with the host's network for any user who asks, and tailscaled
+    # answers for the tailnet. Each covers a directory that has to outlive the
+    # board: one made anew is not covered (RuntimeDirectoryPreserve below).
+    InaccessiblePaths = [
+      "-/nix/var/nix/daemon-socket"
+      "/run/tailscale"
+    ];
+    # A crash's core dump holds the keys and the person's answers. 1, not 0:
+    # with 0 systemd-coredump still runs.
+    LimitCORE = 1;
     # No IPv6 at all. The LAN's devices hold global addresses in the ISP's
     # prefix, which no fixed range can fence and which Millhand's guard reads
     # as public. A failed socket() sends every client here (Python, Node, curl,
-    # Go) to the IPv4 address at once, where denying ::/0 would be a cgroup
-    # drop that hangs each connect to a dual-stack host until it times out.
+    # Go) to the IPv4 address at once, where ::/0 in privateNetworks alone would
+    # be a cgroup drop that hangs each connect to a dual-stack host until it
+    # times out.
     # Nothing a board does needs IPv6: it listens on 127.0.0.1 and github.com
     # has no IPv6 address.
     RestrictAddressFamilies = [
@@ -185,6 +161,10 @@ let
   boardIdentity = boardUser // {
     EnvironmentFile = "${registry}/%i.env";
   };
+  # Every board may connect to the form filler; only one that `millhand-forms`
+  # turned on is told where it is.
+  hasForms = cfg.formFiller != null;
+  formAccess = lib.optionalAttrs hasForms { SupplementaryGroups = [ "millhand-forms" ]; };
 
   # The same settings as systemd-run arguments, rendered the way NixOS renders
   # a unit (a list is one assignment per element), so a transient unit cannot
@@ -347,6 +327,7 @@ let
         # nightly fast-forward, so an older one is normal, not an error.
         has_hosted() { [ -e "${privateRoot}/$1/checkout/pipeline/hosted.py" ]; }
         has_packets() { [ -e "${privateRoot}/$1/checkout/pipeline/packets.py" ]; }
+        has_forms() { grep -qs FORM_RUNNER_SOCKET "${privateRoot}/$1/checkout/pipeline/form_runner.py"; }
         need_hosted() {
           has_hosted "$1" || die "$1's checkout predates hosted setup (no pipeline/hosted.py). It arrives once their copy merges the Millhand template update; the nightly fast-forward, or sudo systemctl start millhand-update@$1, then brings it here."
         }
@@ -539,14 +520,16 @@ let
   '';
 
   listCommand = adminCommand "millhand-list" ''
-    printf '%-14s %-20s %-36s %-5s %-5s %-7s %s\n' HANDLE GITHUB COPY PORT OWNER PACKETS BOARD
+    printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %s\n' HANDLE GITHUB COPY PORT OWNER PACKETS FORMS BOARD
     for h in $(attached); do
       f=$(envfile "$h")
       owner=off
       [ -z "$(getv UI_REMOTE_OWNER "$f")" ] || owner=on
       hour=$(getv PACKETS_HOUR "$f")
-      printf '%-14s %-20s %-36s %-5s %-5s %-7s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
-        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" "''${hour:-off}" \
+      forms=off
+      [ -z "$(getv FORM_RUNNER_SOCKET "$f")" ] || forms=on
+      printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
+        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" "''${hour:-off}" "$forms" \
         "$(systemctl is-active "millhand-ui@$h.service" || true)"
     done
   '';
@@ -572,7 +555,7 @@ let
       off)
         unsetv "$f" UI_REMOTE_OWNER
         systemctl restart "millhand-ui@$handle.service"
-        echo "owner mode $was -> off for $handle: the board is back to reading, moving cards, Push and Refresh; its provider keys stay set (millhand-key --remove drops one)"
+        echo "owner mode $was -> off for $handle: the board is back to reading, moving cards, Push and Refresh, with no packets or forms until it is on again; its provider keys stay set (millhand-key --remove drops one)"
         ;;
       *) usage ;;
     esac
@@ -691,12 +674,41 @@ let
       now)
         [ $# -eq 2 ] || usage
         [ -n "$(getv PACKETS_HOUR "$f")" ] || die "packets are off for $handle (millhand-packets $handle on <hour>)"
+        [ -n "$(getv UI_REMOTE_OWNER "$f")" ] || die "turn owner mode on first: sudo millhand-owner $handle on"
         has_packets "$handle" || die "$handle's checkout has no pipeline/packets.py yet; it arrives with the Millhand template update"
         unit="millhand-packets@$handle.service"
         rc=0
         systemctl start "$unit" || rc=$?
         run_scrubbed journalctl -u "$unit" -I -o cat --no-pager
         exit "$rc"
+        ;;
+      *) usage ;;
+    esac
+  '';
+
+  # Millhand keeps what it has sent in the checkout, so two installs that both
+  # send could each apply to the same role.
+  formsCommand = adminCommand "millhand-forms" ''
+    usage() { echo "usage: millhand-forms <handle> on|off" >&2; exit 2; }
+    [ $# -eq 2 ] || usage
+    handle=$1
+    f=$(board_file "$handle")
+    case "$2" in
+      on)
+        [ -n "$(getv UI_REMOTE_OWNER "$f")" ] || die "turn owner mode on first: sudo millhand-owner $handle on"
+        setv "$f" FORM_RUNNER_SOCKET ${config.systemd.sockets.millhand-forms.socketConfig.ListenStream}
+        systemctl restart "millhand-ui@$handle.service"
+        echo "form filling on for $handle; nothing is sent until they approve it on the board. sudo millhand-check $handle says whether it is ready"
+        echo "Send from this board only: in every other copy of theirs, run python -m pipeline.apply_form stop, and mark what those have sent as Applied on this board (README \"Filling in application forms\")"
+        has_forms "$handle" \
+          || echo "note: this checkout can't use the form filler yet, so nothing is filled in until their copy takes the Millhand template update" >&2
+        [ -n "$(getv PACKETS_HOUR "$f")" ] \
+          || echo "note: packets are off for $handle, so no form is filled in by itself, and a role it sends is marked Applied in their copy only once they press Push" >&2
+        ;;
+      off)
+        unsetv "$f" FORM_RUNNER_SOCKET
+        systemctl restart "millhand-ui@$handle.service"
+        echo "form filling off for $handle; what was sent stays on record in the checkout"
         ;;
       *) usage ;;
     esac
@@ -711,13 +723,16 @@ let
   # The board's environment, for its provider keys, minus the two
   # credentials no readiness check reads.
   checkArgs = transientArgs {
-    serviceConfig = boardIdentity // {
-      WorkingDirectory = checkout;
-      UnsetEnvironment = [
-        "GH_TOKEN"
-        "UI_PASSWORD"
-      ];
-    };
+    serviceConfig =
+      boardIdentity
+      // formAccess
+      // {
+        WorkingDirectory = checkout;
+        UnsetEnvironment = [
+          "GH_TOKEN"
+          "UI_PASSWORD"
+        ];
+      };
     environment = uiEnv;
   };
 
@@ -903,6 +918,8 @@ let
       for h in $(attached); do
         hour=$(getv PACKETS_HOUR "$(envfile "$h")")
         [ -n "$hour" ] || continue
+        # Without one nobody could open a kit, approve a form or press Stop.
+        [ -n "$(getv UI_REMOTE_OWNER "$(envfile "$h")")" ] || continue
         [ "$now" -ge "$hour" ] || continue
         [ "$(cat "${packetsState}/$h" 2>/dev/null)" != "$today" ] || continue
         [ -e "${privateRoot}/$h/checkout/pipeline/packets.py" ] || continue
@@ -1128,9 +1145,15 @@ in
       seedCommand
       checkCommand
       packetsCommand
-    ];
+    ]
+    ++ lib.optional hasForms formsCommand;
+
+    systemd.services.tailscaled = lib.mkIf config.services.tailscale.enable {
+      serviceConfig.RuntimeDirectoryPreserve = true;
+    };
 
     systemd.tmpfiles.rules = [
+      "d /run/tailscale 0755 root root -"
       "d ${registry} 0700 root root -"
       "d ${mapsDir} 0750 root nginx -"
     ];
@@ -1149,6 +1172,7 @@ in
       reverseProxy = true;
       trustedProxyIP = [ "127.0.0.1" ];
       extraConfig.skip-provider-button = true;
+      extraConfig.request-logging = false;
     };
 
     homelab.nginx.internal.${subdomain} = {
@@ -1180,6 +1204,7 @@ in
         }
         server {
           listen 127.0.0.1:${toString noBoardPort};
+          access_log off;
           default_type text/plain;
           location / {
             return 403 "No job board is linked to the GitHub account $http_x_millhand_login.\nAsk the admin to link it, or sign out at https://${vhost}/oauth2/sign_out and use the account they linked.\n";
@@ -1187,35 +1212,44 @@ in
         }
       '';
 
-      virtualHosts.${vhost}.locations = {
-        "/".extraConfig = ''
-          auth_request /oauth2/auth;
-          error_page 401 = @millhand_sign_in;
-          auth_request_set $millhand_login $upstream_http_x_auth_request_user;
-          proxy_set_header Authorization $millhand_auth;
-          proxy_set_header X-Millhand-Login $millhand_login;
-          proxy_hide_header WWW-Authenticate;
-          # Refresh and Push wait on GitHub and can outlast nginx's 60 s
-          # default; the hourly refresh allows them 300 s too.
-          proxy_read_timeout 300s;
+      # A board's requests name companies and roles, and the access log would keep
+      # them for months. An error's line has the request in it too, and a board
+      # that is restarting is an error.
+      virtualHosts.${vhost} = {
+        extraConfig = ''
+          access_log off;
+          error_log stderr crit;
         '';
-        "= /oauth2/auth" = {
-          proxyPass = "http://${oauthAddress}";
-          recommendedProxySettings = true;
-          extraConfig = ''
-            internal;
-            proxy_set_header Content-Length "";
-            proxy_pass_request_body off;
+        locations = {
+          "/".extraConfig = ''
+            auth_request /oauth2/auth;
+            error_page 401 = @millhand_sign_in;
+            auth_request_set $millhand_login $upstream_http_x_auth_request_user;
+            proxy_set_header Authorization $millhand_auth;
+            proxy_set_header X-Millhand-Login $millhand_login;
+            proxy_hide_header WWW-Authenticate;
+            # Refresh and Push wait on GitHub and can outlast nginx's 60 s
+            # default; the hourly refresh allows them 300 s too.
+            proxy_read_timeout 300s;
           '';
+          "= /oauth2/auth" = {
+            proxyPass = "http://${oauthAddress}";
+            recommendedProxySettings = true;
+            extraConfig = ''
+              internal;
+              proxy_set_header Content-Length "";
+              proxy_pass_request_body off;
+            '';
+          };
+          "/oauth2/" = {
+            proxyPass = "http://${oauthAddress}";
+            recommendedProxySettings = true;
+            extraConfig = ''
+              proxy_set_header X-Auth-Request-Redirect $scheme://$host$request_uri;
+            '';
+          };
+          "@millhand_sign_in".return = "307 https://${vhost}/oauth2/start?rd=$request_uri";
         };
-        "/oauth2/" = {
-          proxyPass = "http://${oauthAddress}";
-          recommendedProxySettings = true;
-          extraConfig = ''
-            proxy_set_header X-Auth-Request-Redirect $scheme://$host$request_uri;
-          '';
-        };
-        "@millhand_sign_in".return = "307 https://${vhost}/oauth2/start?rd=$request_uri";
       };
     };
 
@@ -1240,23 +1274,26 @@ in
         startLimitIntervalSec = 300;
         startLimitBurst = 5;
         environment = uiEnv;
-        serviceConfig = boardIdentity // {
-          WorkingDirectory = checkout;
-          ExecStart = lib.concatStringsSep " " [
-            (lib.getExe cfg.package)
-            "--host 127.0.0.1"
-            "--port \${PORT}"
-            "--forwarded-allow-ips 127.0.0.1"
-          ];
-          Restart = "on-failure";
-          RestartSec = "10s";
-          MemoryMax = cfg.boardMemoryMax;
-          # Swap is uncapped by default, so a board at MemoryMax would push the
-          # excess into the swap every service shares and meet the OOM killer
-          # only once that is full.
-          MemorySwapMax = "0";
-          TasksMax = cfg.boardTasksMax;
-        };
+        serviceConfig =
+          boardIdentity
+          // formAccess
+          // {
+            WorkingDirectory = checkout;
+            ExecStart = lib.concatStringsSep " " [
+              (lib.getExe cfg.package)
+              "--host 127.0.0.1"
+              "--port \${PORT}"
+              "--forwarded-allow-ips 127.0.0.1"
+            ];
+            Restart = "on-failure";
+            RestartSec = "10s";
+            MemoryMax = cfg.boardMemoryMax;
+            # Swap is uncapped by default, so a board at MemoryMax would push the
+            # excess into the swap every service shares and meet the OOM killer
+            # only once that is full.
+            MemorySwapMax = "0";
+            TasksMax = cfg.boardTasksMax;
+          };
       };
 
       # No registry file: provisioning needs no credentials, and npm must never
@@ -1321,22 +1358,24 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         partOf = [ "millhand-boards.service" ];
-        environment = boardEnv // {
-          PACKETS_BOARD_URL = "https://${vhost}";
-        };
-        serviceConfig = boardIdentity // {
-          Type = "oneshot";
-          WorkingDirectory = checkout;
-          ExecStart = packets;
-          TimeoutStartSec = "1h";
-          UnsetEnvironment = [
-            "GH_TOKEN"
-            "UI_PASSWORD"
-          ];
-          MemoryMax = cfg.boardMemoryMax;
-          MemorySwapMax = "0";
-          TasksMax = cfg.boardTasksMax;
-        };
+        environment = boardEnv;
+        serviceConfig =
+          boardIdentity
+          // formAccess
+          // {
+            Type = "oneshot";
+            WorkingDirectory = checkout;
+            ExecStart = packets;
+            # Kits by the AI, then forms at up to 8 minutes a try.
+            TimeoutStartSec = "3h";
+            UnsetEnvironment = [
+              "GH_TOKEN"
+              "UI_PASSWORD"
+            ];
+            MemoryMax = cfg.boardMemoryMax;
+            MemorySwapMax = "0";
+            TasksMax = cfg.boardTasksMax;
+          };
       };
 
       millhand-packets = {
