@@ -73,8 +73,8 @@ in
         StandardError = "journal";
         # Or this program, taken over, could push every other service's lines out
         # of the journal. journald allows up to four times this while it has
-        # room, so 80 lines a run, 4 MB at the longest.
-        LogRateLimitIntervalSec = "10min";
+        # room, so 80 lines a run, 4 MB at the longest: longer than any run.
+        LogRateLimitIntervalSec = "20min";
         LogRateLimitBurst = 20;
         # A line may not choose its priority: each has a limit of its own, and
         # one that starts with <0> is written to every open terminal, control
@@ -174,8 +174,9 @@ in
         OOMPolicy = "continue";
         OOMScoreAdjust = 500;
         TasksMax = 512;
-        # It gives up by itself after 420 seconds, and a board after 480.
-        RuntimeMaxSec = 540;
+        # It gives up by itself after 420 seconds, and after 600 more when the
+        # employer's site emails the person a code that it has to wait for.
+        RuntimeMaxSec = 1140;
         TimeoutStopSec = 10;
       };
     };

@@ -15,6 +15,7 @@ practice_employer.PAGE = page
 practice = practice_employer.Practice()
 practice.job()                                   # 1000: the plain one
 practice.job(check="hidden", goodbye=True)       # 1001
+practice.job(code="K7P4Q2XA")                    # 1002: emails one before it takes an application
 
 
 class Told(http.server.BaseHTTPRequestHandler):
