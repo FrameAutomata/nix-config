@@ -238,7 +238,8 @@ Per board, in order:
 4. `sudo millhand-owner <handle> on`; `millhand-list` shows it as OWNER.
 
 `sudo millhand-owner <handle> off` turns it off (keys stay until
-`millhand-key … --remove`). The board's GitHub token is unchanged by all of
+`millhand-key … --remove`), and packets and form filling wait until it is on
+again. The board's GitHub token is unchanged by all of
 this.
 
 Every board start first runs `millhand-provision@<handle>` (career-ops at its
@@ -256,6 +257,9 @@ service bound to loopback, Vaultwarden, Immich and FileBrowser among them.
 Millhand's fetch of a pasted link refuses it, but node, LibreOffice, npm and git
 do not. Closing it means serving the boards on unix sockets (the comment on
 `privateNetworks` in `millhand.nix` has the steps).
+
+The Nix daemon's and tailscaled's sockets, which would be a way around that, are
+closed to a board as well.
 
 By default each board is capped at 2 GB of memory and 512 tasks
 (`homelab.services.millhand.boardMemoryMax` / `boardTasksMax`), so one board's
@@ -284,6 +288,52 @@ to their copy, so nobody has to press Push; each time some are waiting costs abo
 2 of that account's Actions minutes. `millhand-list` shows the hour as PACKETS. A
 failed build pushes to ntfy without saying what it was building; the names stay in
 the board's checkout (`career-ops/output/packets.log`).
+
+### Filling in application forms
+
+Millhand can fill in an employer's own application form for a person to look over on
+their board, and send it once they approve it. The browser that does so is a service of
+its own (`millhand-forms@`, `modules/homelab/services/millhand-forms.nix`): a user with
+no keys, that can open no file of this machine's and connect to no address on it or the
+home network. It does share the network stack, so a page that broke out of the browser
+could still read which addresses the server is talking to. Per board, off until you turn
+it on:
+
+1. Their settings have to be on the board: who they never want to apply to, and how
+   careful to be. In their own copy's `config/search.yml`:
+   ```yaml
+   filter:
+     never_apply: [Initech]     # [] for nobody; without the line no form is filled in
+   applications:
+     hidden_check: send         # most of these forms check for bots out of sight
+     prepare: true              # fill in the best ones every day; needs millhand-packets
+   ```
+   Send that one file (it replaces the searches saved on the board too), then remove it:
+   ```sh
+   tar -czf seed.tgz config/search.yml
+   scp seed.tgz <admin>@<server>:
+   ssh -t <admin>@<server> 'sudo millhand-seed <handle> --replace < seed.tgz && rm -f seed.tgz'
+   rm seed.tgz
+   ```
+2. `sudo millhand-forms <handle> on` (owner mode has to be on), then
+   `sudo millhand-check <handle>`, which asks the service itself.
+3. **Send from one place only.** What was sent is on record in the checkout that sent
+   it, so in every other copy of theirs run `python -m pipeline.apply_form stop`. If one
+   of those has sent any, mark them Applied there and press Push first.
+
+`sudo millhand-forms <handle> off` turns it off, and `millhand-list` shows it as FORMS.
+While owner mode is off, nobody could approve a form, so none is filled in.
+The person has a switch of their own on the board, **⏸ Stop applications**.
+
+Do not rebuild, or turn this on or off, while an application is being sent: a restarted
+board can no longer say whether it arrived, so it calls it unconfirmed and leaves the
+person to check. After restoring an older backup, throw the Stop switch first and compare
+the board with the confirmation emails, since the record of what was sent is older too.
+
+If a form filler dies, `systemctl --failed` lists it and
+`journalctl -u 'millhand-forms@*'` says why, without an answer in it. Its test is a VM
+with a made-up employer, and another has a board beside it:
+`nix build .#checks.x86_64-linux.form-filler-vm .#checks.x86_64-linux.millhand-board-vm -L`.
 
 ### Keeping a board current
 

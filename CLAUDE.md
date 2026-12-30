@@ -213,6 +213,27 @@ host NOT administered by the person using it, NOT yet installed).
   restarts that one board (default OOMPolicy=stop). MemorySwapMax=0 beside
   them is load-bearing: the server has swap, and without it a board at its cap
   swaps into it and is OOM-killed only once that shared swap is full.
+  The fence itself is millhand-fence.nix, shared with the form filler. A unix
+  socket is a way around it, so InaccessiblePaths closes the Nix daemon's (it
+  builds a derivation with the HOST's network for any user) and tailscaled's.
+  That covers a directory only for as long as it is the same one, hence
+  RuntimeDirectoryPreserve on tailscaled: without it a restart of tailscaled
+  opened its socket to every running board.
+  ::/0 is in the list because io_uring opens an IPv6 socket without the filtered
+  call. access_log is off on the jobs vhost and request-logging in oauth2-proxy:
+  the requests name companies and roles.
+- modules/homelab/services/millhand-forms.nix — Millhand's form filler, the
+  browser that fills in employers' forms: socket-activated, one process for each
+  connection, `packages.<system>.form-filler` from the same input. It is NOT part
+  of a board, whose process holds keys and reaches loopback. `millhand-forms
+  <handle> on|off` writes FORM_RUNNER_SOCKET to the registry file; every board is
+  in the socket's group, only a board that was turned on is told where it is.
+  Never give it an EnvironmentFile, a state directory or a host path, and never
+  turn Chromium's sandbox off: loosen the unit instead, as little as the VM test
+  (checks.form-filler-vm) says it needs. That test checks each opened setting is
+  still needed; checks.millhand-board-vm is a board's own: what it can reach, and
+  the commands.
+  restartIfChanged=false so a switch never cuts off an application being sent.
   Runbook: README "Millhand job boards"
 - modules/homelab/services/{traceway,otel-collector}.nix — the server's metrics
   and a chosen part of its journal, collected and stored on the server

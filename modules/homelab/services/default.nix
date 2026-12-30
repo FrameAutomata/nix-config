@@ -25,6 +25,7 @@
     ./ntfy.nix
     ./welcome.nix
     ./millhand.nix
+    ./millhand-forms.nix
     ./traceway.nix
     ./otel-collector.nix
     ./traceway-alerts.nix
