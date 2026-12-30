@@ -253,6 +253,19 @@
         assert not sandboxed(run.processes)
         server.succeed(f"systemctl stop {run.unit}")
 
+    with subtest("It waits for the code from the person's email, and sends once"):
+        before = sent()
+        same = ask("read --job 1002")[0]["form"]["seen"]
+        said, end = ask(f"send --job 1002 --seen {same} --code")
+        assert said["code"]["length"] == 8 and said["done"]["outcome"] == "confirmed", (said, end)
+        assert sent() == before + 2, "the one that was refused for want of a code, and the one with it"
+        none_left()
+        assert (leaked := in_the_journal("K7P4Q2XA")) == "", leaked
+        # Its own clock ends it, never systemd's, which can't tell the board why.
+        longest = int(server.succeed("PYTHONPATH=${millhand} python3 -c 'from pipeline import form_runner as f; print(f.MAX_SECONDS + f.CODE_SECONDS)'"))
+        limit = int(server.succeed("sed -n s/^RuntimeMaxSec=//p /etc/systemd/system/millhand-forms@.service"))
+        assert longest + 60 <= limit, (longest, limit)
+
     with subtest("What it can reach, read, write and see"):
         ports = [["203.0.113.10", 8000], ["203.0.113.1", 9000], ["192.168.1.1", 8000], ["192.168.1.2", 9000],
                  ["127.0.0.1", 9000], ["127.0.0.53", 9000], ["0.0.0.0", 9000]]

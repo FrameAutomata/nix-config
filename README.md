@@ -326,9 +326,11 @@ it on:
 While owner mode is off, nobody could approve a form, so none is filled in.
 The person has a switch of their own on the board, **⏸ Stop applications**.
 
-Do not rebuild, or turn this on or off, while an application is being sent: a restarted
+Do not rebuild, or turn this on or off, while an application is being sent, which can take
+a quarter of an hour when it waits for a code the employer emailed the person. A restarted
 board can no longer say whether it arrived, so it calls it unconfirmed and leaves the
-person to check. After restoring an older backup, throw the Stop switch first and compare
+person to check; one that was still waiting for its code wasn't sent, and is theirs to do
+by hand. After restoring an older backup, throw the Stop switch first and compare
 the board with the confirmation emails, since the record of what was sent is older too.
 
 If a form filler dies, `systemctl --failed` lists it and

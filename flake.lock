@@ -87,11 +87,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798601675,
-        "narHash": "sha256-Uxu3vy4Pl4FcwanqmT2CH+ZxBQkqea36++mS+KSbd4Q=",
+        "lastModified": 1798659808,
+        "narHash": "sha256-BwZmnVxFmy1tv9XUf2kldIIPaSSmveHHhlJTxasYd/8=",
         "owner": "FrameAutomata",
         "repo": "Millhand",
-        "rev": "59cc2339c5367c3621c1aa8b694386fe2fbf2f93",
+        "rev": "8534d996d8bbbca2d27646529224d61a129b00ca",
         "type": "github"
       },
       "original": {
