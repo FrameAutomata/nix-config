@@ -75,7 +75,9 @@
             };
             systemd.services."${name}@" = {
               serviceConfig = form.serviceConfig // {
-                ExecStart = lib.getExe program;
+                ExecStart =
+                  lib.replaceStrings [ (lib.getExe filler) ] [ (lib.getExe program) ]
+                    form.serviceConfig.ExecStart;
               };
             };
           };
@@ -278,9 +280,9 @@
         # What it shares with the host all the same: nothing by an abstract name
         # may answer it, no port is its to take, what it uses up is not root's,
         # and nor is the journal its to fill.
-        assert found["abstract"] == [] and found["listens"] == "PermissionError", found
+        assert found["abstract"] == [] and found["abstract names"] and found["listens"] == "PermissionError", found
         assert found["users"] == ["0", "0", "4294967295"], "the host's own, so its user's limits are the ones that count"
-        assert 0 < in_the_journal("canary-noise").count("canary-noise") <= 120
+        assert 0 < in_the_journal("canary-noise").count("canary-noise") <= 80
 
     with subtest("Two for each user, and no more"):
         first, second = Held(1), Held(2)

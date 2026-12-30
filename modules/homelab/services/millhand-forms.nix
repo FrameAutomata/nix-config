@@ -5,9 +5,8 @@
 # on it or the home network. tests/form-filler.nix proves it, Chromium's own
 # sandbox included; every setting that opens something says what breaks without
 # it. Known and left open, since it shares the host's network namespace: whoever
-# breaks out of the browser can connect to an abstract unix socket (none here
-# answers a stranger) and read in /proc/self/net which addresses the server talks
-# to.
+# breaks out of the browser can read in /proc/self/net which addresses the
+# server talks to.
 {
   config,
   lib,
@@ -66,15 +65,21 @@ in
       # A switch must not cut off an application on its way out.
       restartIfChanged = false;
       serviceConfig = fence.hardening // {
-        ExecStart = lib.getExe cfg.formFiller;
+        # Without the scope it reaches systemd-udevd, by an abstract socket, and a
+        # flood of messages there holds up every device event of the host.
+        ExecStart = "${lib.getExe pkgs.python3} -I ${./millhand-forms-scope.py} ${lib.getExe cfg.formFiller}";
         StandardInput = "socket";
         StandardOutput = "socket";
         StandardError = "journal";
         # Or this program, taken over, could push every other service's lines out
-        # of the journal. journald allows up to six times this while the disk
-        # has room, so 120 lines a run, 6 MB at the longest.
+        # of the journal. journald allows up to four times this while it has
+        # room, so 80 lines a run, 4 MB at the longest.
         LogRateLimitIntervalSec = "10min";
         LogRateLimitBurst = 20;
+        # A line may not choose its priority: each has a limit of its own, and
+        # one that starts with <0> is written to every open terminal, control
+        # codes and all.
+        SyslogLevelPrefix = false;
         # Told to stop, and stopped. It exits 0 however a form ended, so a unit
         # that is left as failed really did fail.
         SuccessExitStatus = 143;

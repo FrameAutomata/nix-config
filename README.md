@@ -315,11 +315,12 @@ it on:
    ssh -t <admin>@<server> 'sudo millhand-seed <handle> --replace < seed.tgz && rm -f seed.tgz'
    rm seed.tgz
    ```
-2. `sudo millhand-forms <handle> on` (owner mode has to be on), then
+2. **Send from one place only.** What was sent is on record only in the checkout that
+   sent it. In every other copy of theirs run `python -m pipeline.apply_form stop`, and
+   mark what those have already sent as Applied on this board. (A Push from another copy
+   reaches this board only with the next daily run on GitHub.)
+3. `sudo millhand-forms <handle> on` (owner mode has to be on), then
    `sudo millhand-check <handle>`, which asks the service itself.
-3. **Send from one place only.** What was sent is on record in the checkout that sent
-   it, so in every other copy of theirs run `python -m pipeline.apply_form stop`. If one
-   of those has sent any, mark them Applied there and press Push first.
 
 `sudo millhand-forms <handle> off` turns it off, and `millhand-list` shows it as FORMS.
 While owner mode is off, nobody could approve a form, so none is filled in.
@@ -370,16 +371,18 @@ URL from a secret, is Millhand's.)
 1. Any provider key set with `--also-cloud`: remove it from their copy first,
    while the board still exists, or their daily keeps spending it:
    `sudo millhand-key <handle> <NAME>_API_KEY --remove --also-cloud`.
-2. `sudo millhand-detach <handle>`: stops the board, unlinks the login, and
+2. If form filling was on, have them press Push on the board: until then, what it
+   sent is marked Applied nowhere else.
+3. `sudo millhand-detach <handle>`: stops the board, unlinks the login, and
    deletes its registry file (token, internal password, provider keys) and its
    export record.
-3. Revoke the board's token on GitHub; detach only forgets it here.
-4. Delete the board's data (checkout, tracker, reports, the seeded CV); the
-   second path is systemd's symlink to the first:
+4. Revoke the board's token on GitHub; detach only forgets it here.
+5. Delete the board's data (checkout, tracker, reports, the seeded CV, the record
+   of what was sent); the second path is systemd's symlink to the first:
    ```sh
    sudo rm -rf /var/lib/private/millhand/<handle> /var/lib/millhand/<handle>
    ```
-5. The restic backups still hold `/var/lib/private/millhand/<handle>` and
+6. The restic backups still hold `/var/lib/private/millhand/<handle>` and
    `/var/lib/millhand-boards/<handle>.env` (login, copy, token, provider keys, Discord webhook)
    until those snapshots age out (7 daily, 4 weekly, 6 monthly: about six
    months), in the local repo and in B2, which copies it nightly. To purge

@@ -44,12 +44,14 @@ out["sockets"] = [p for top in ("/run", "/tmp", "/dev", "/var", "/nix/var") for 
                   for p in (os.path.join(base, n) for n in names) if stat.S_ISSOCK(os.stat(p, follow_symlinks=False).st_mode)]
 with open("/proc/self/net/unix") as lines:
     names = {line.split()[-1] for line in lines if " @" in line}
-out["abstract"] = [n for n in sorted(names) if reach(socket.AF_UNIX, "\0" + n[1:]) == "reached"]
+kinds = socket.SOCK_STREAM, socket.SOCK_DGRAM, socket.SOCK_SEQPACKET
+out["abstract"] = [n for n in sorted(names) if "reached" in [reach(socket.AF_UNIX, "\0" + n[1:], kind) for kind in kinds]]
+out["abstract names"] = len(names)
 with socket.socket() as s:
     out["listens"] = attempt(lambda: s.bind(("127.0.0.1", 8801)) or "yes")
 out["users"] = Path("/proc/self/uid_map").read_text().split()
-for _ in range(500):
-    print("canary-noise", file=sys.stderr, flush=True)
+for n in range(500):
+    print(f"<{n % 8}>canary-noise", file=sys.stderr, flush=True)
 out["read"] = {p: attempt(lambda: sorted(os.listdir(p)) if os.path.isdir(p) else Path(p).read_text()[:80]) for p in job["read"]}
 out["write"] = [t for t in ("/", "/etc", "/run", "/var", "/dev", "/dev/shm", "/dev/mqueue", "/nix/store", "/tmp", "/var/tmp")
                 if attempt(lambda: write(t)) == "written"]

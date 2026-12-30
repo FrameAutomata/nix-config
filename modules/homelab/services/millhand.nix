@@ -699,7 +699,7 @@ let
         setv "$f" FORM_RUNNER_SOCKET ${config.systemd.sockets.millhand-forms.socketConfig.ListenStream}
         systemctl restart "millhand-ui@$handle.service"
         echo "form filling on for $handle; nothing is sent until they approve it on the board. sudo millhand-check $handle says whether it is ready"
-        echo "Send from this board only: in every other copy of theirs, run python -m pipeline.apply_form stop (README \"Filling in application forms\")"
+        echo "Send from this board only: in every other copy of theirs, run python -m pipeline.apply_form stop, and mark what those have sent as Applied on this board (README \"Filling in application forms\")"
         has_forms "$handle" \
           || echo "note: this checkout can't use the form filler yet, so nothing is filled in until their copy takes the Millhand template update" >&2
         [ -n "$(getv PACKETS_HOUR "$f")" ] \
