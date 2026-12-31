@@ -219,6 +219,12 @@ host NOT administered by the person using it, NOT yet installed).
   That covers a directory only for as long as it is the same one, hence
   RuntimeDirectoryPreserve on tailscaled: without it a restart of tailscaled
   opened its socket to every running board.
+  `millhand-log` gives ONE board's packets log to a key that can do nothing else: the
+  `millhand-log` account's login shell is the reader (sshd passes it the key's
+  command, the handle, never the client's), sudo lets that account run only the
+  reader, and the file is read as the board, so a link the board put there opens
+  nothing of another board's or the host's. Keep all three; the keys are runtime
+  state in /var/lib/millhand-log.
   ::/0 is in the list because io_uring opens an IPv6 socket without the filtered
   call. access_log is off on the jobs vhost and request-logging in oauth2-proxy:
   the requests name companies and roles.

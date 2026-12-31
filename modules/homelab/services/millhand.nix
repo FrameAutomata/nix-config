@@ -248,7 +248,7 @@ let
       rm -rf "$cfgdir"
       [ "$rc" -ne 124 ] || gh_said="no answer from GitHub within ${toString dispatchSec} s"
       gh_said=$(printf '%s' "$gh_said" | tr '\n' ' ' \
-        | LC_ALL=C sed 's/[\x01-\x1f\x7f]//g; s/\xc2[\x80-\x9f]//g')
+        | LC_ALL=C sed 's/[\x01-\x1f\x7f]//g; s/\xc2\+[\x80-\x9f]//g')
       if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ]; then
         write_export_record "$1" "$(date +%s)" "$4"
       fi
@@ -259,6 +259,11 @@ let
   # The day each board's packets were last built, so a sweep that runs hourly
   # builds them once, and a day the box was off at the hour still gets its run.
   packetsState = "/var/lib/millhand-packets";
+
+  # The keys that may read a board's log, one file for each board and all of
+  # them in `keys`, which sshd reads as the account below.
+  logState = "/var/lib/millhand-log";
+  logUser = "millhand-log";
 
   # Not every script calls every shared helper.
   withPrelude =
@@ -335,10 +340,24 @@ let
         # What a checkout's code prints reaches root's terminal, so the control
         # characters a terminal acts on (C0 but tab and newline, DEL, UTF-8 C1)
         # are dropped, per stream, so stdout stays machine-readable.
-        scrub() { LC_ALL=C sed -u 's/[\x01-\x08\x0b-\x1f\x7f]//g; s/\xc2[\x80-\x9f]//g'; }
+        scrub() { LC_ALL=C sed -u 's/[\x01-\x08\x0b-\x1f\x7f]//g; s/\xc2\+[\x80-\x9f]//g'; }
         run_scrubbed() { { "$@" 2>&1 1>&3 3>&- | scrub >&2; } 3>&1 | scrub; }
 
         ${exportHelpers}
+
+        regen_log_keys() {
+          local tmp f
+          tmp=$(mktemp "${logState}/.keys.XXXXXX")
+          for f in ${logState}/*.key; do
+            [ ! -e "$f" ] || cat "$f" >>"$tmp"
+          done
+          chown root:${logUser} "$tmp"
+          chmod 0640 "$tmp"
+          mv "$tmp" ${logState}/keys
+          # sshd asks for the key only at sign-in, so an open connection would
+          # outlive the key it came with.
+          loginctl terminate-user ${logUser} 2>/dev/null || true
+        }
 
         # Each map line matches the login case-insensitively, as GitHub does.
         regen_maps() {
@@ -512,7 +531,8 @@ let
     [ -e "$f" ] || die "$handle has no board (millhand-list)"
     # Unlinked before it stops, so a sign-in in between meets the no-board
     # page rather than a 502.
-    rm -f "$f" "$(export_record "$handle")" "${packetsState}/$handle"
+    rm -f "$f" "$(export_record "$handle")" "${packetsState}/$handle" "${logState}/$handle.key"
+    regen_log_keys
     regen_maps
     systemctl stop "millhand-ui@$handle.service"
     echo "detached $handle: its sign-in no longer reaches a board, and its token is gone."
@@ -520,7 +540,7 @@ let
   '';
 
   listCommand = adminCommand "millhand-list" ''
-    printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %s\n' HANDLE GITHUB COPY PORT OWNER PACKETS FORMS BOARD
+    printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %-4s %s\n' HANDLE GITHUB COPY PORT OWNER PACKETS FORMS LOG BOARD
     for h in $(attached); do
       f=$(envfile "$h")
       owner=off
@@ -528,8 +548,10 @@ let
       hour=$(getv PACKETS_HOUR "$f")
       forms=off
       [ -z "$(getv FORM_RUNNER_SOCKET "$f")" ] || forms=on
-      printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
-        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" "''${hour:-off}" "$forms" \
+      log=off
+      [ ! -e "${logState}/$h.key" ] || log=on
+      printf '%-14s %-20s %-36s %-5s %-5s %-7s %-5s %-4s %s\n' "$h" "$(getv GITHUB_LOGIN "$f")" \
+        "$(getv JOB_SEARCH_REPO "$f")" "$(getv PORT "$f")" "$owner" "''${hour:-off}" "$forms" "$log" \
         "$(systemctl is-active "millhand-ui@$h.service" || true)"
     done
   '';
@@ -712,6 +734,76 @@ let
         ;;
       *) usage ;;
     esac
+  '';
+
+  # For a key that can do nothing else, so that a computer (or an agent on it)
+  # can be given a board's log without the admin's login.
+  logCommand = adminCommand "millhand-log" ''
+    usage() {
+      echo "usage: millhand-log <handle> on <ssh-ed25519 public key>   (one made for this: ssh-keygen -t ed25519 -f ~/.ssh/millhand-log)" >&2
+      echo "       millhand-log <handle> off" >&2
+      exit 2
+    }
+    [ $# -ge 2 ] || usage
+    handle=$1 what=$2
+    shift 2
+    board_file "$handle" >/dev/null
+    case "$what" in
+      on)
+        # The comment is dropped: it usually names a person and a computer.
+        [[ "$*" =~ ^ssh-ed25519\ (AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43})(\ .*)?$ ]] \
+          || die "that is not an ssh-ed25519 public key (the one line in the .pub file)"
+        key=''${BASH_REMATCH[1]}
+        for f in ${logState}/*.key; do
+          [ -e "$f" ] && [ "$f" != "${logState}/$handle.key" ] || continue
+          ! grep -qF "$key" "$f" || die "that key already reads $(basename "$f" .key)'s log; make another for $handle"
+        done
+        tmp=$(mktemp "${logState}/.key.XXXXXX")
+        printf 'restrict,command="%s" ssh-ed25519 %s\n' "$handle" "$key" >"$tmp"
+        mv "$tmp" "${logState}/$handle.key"
+        regen_log_keys
+        echo "log access on for $handle: whoever holds that key reads what its last packets run printed, employers and roles included, with ssh ${logUser}@<this server>, and can do nothing else"
+        ;;
+      off)
+        [ $# -eq 0 ] || usage
+        rm -f "${logState}/$handle.key"
+        regen_log_keys
+        echo "log access off for $handle"
+        ;;
+      *) usage ;;
+    esac
+  '';
+
+  # As the board, so a link the board put in the log's place leads nowhere the
+  # board could not go itself.
+  logArgs = transientArgs {
+    serviceConfig = boardUser // {
+      WorkingDirectory = checkout;
+      PrivateNetwork = true;
+      RuntimeMaxSec = 60;
+    };
+    environment = { };
+  };
+  logShowCommand = adminCommand "millhand-log-show" ''
+    [ $# -eq 1 ] || die "usage: millhand-log-show <handle>"
+    handle=$1
+    board_file "$handle" >/dev/null
+    [ -e "${logState}/$handle.key" ] || die "log access is off for $handle"
+    unit="millhand-packets@$handle.service"
+    # The times are the journal's: systemd forgets a unit that ended well.
+    systemctl show "$unit" -p ActiveState
+    run_scrubbed journalctl -u "$unit" -I -o short-iso --no-hostname --no-pager || true
+    args=(${logArgs})
+    run_scrubbed systemd-run --description="Read a Millhand board's log" \
+      --pipe --wait --collect --quiet "''${args[@]//"%i"/$handle}" \
+      -- ${lib.getExe' pkgs.coreutils "tail"} -c 2000000 career-ops/output/packets.log </dev/null
+  '';
+
+  # The account's login shell, so it has no other. sshd hands it the key's own
+  # command (the handle) and never what the client asked for.
+  logShell = pkgs.writeShellScriptBin "millhand-log-shell" ''
+    [ "''${1-}" = -c ] || exit 1
+    exec ${config.security.wrapperDir}/sudo -n ${lib.getExe logShowCommand} "$2"
   '';
 
   seedArgs = transientArgs {
@@ -1145,8 +1237,35 @@ in
       seedCommand
       checkCommand
       packetsCommand
+      logCommand
     ]
     ++ lib.optional hasForms formsCommand;
+
+    users.users.${logUser} = {
+      isSystemUser = true;
+      group = logUser;
+      description = "Reads a Millhand board's log over ssh";
+      shell = lib.getExe logShell;
+    };
+    users.groups.${logUser} = { };
+    security.sudo.extraRules = [
+      {
+        users = [ logUser ];
+        runAs = "root";
+        commands = [
+          {
+            command = lib.getExe logShowCommand;
+            options = [ "NOPASSWD" ];
+          }
+        ];
+      }
+    ];
+    # Last, because a Match block runs to the next one.
+    services.openssh.extraConfig = lib.mkAfter ''
+      Match User ${logUser}
+        AuthenticationMethods publickey
+        AuthorizedKeysFile ${logState}/keys
+    '';
 
     systemd.services.tailscaled = lib.mkIf config.services.tailscale.enable {
       serviceConfig.RuntimeDirectoryPreserve = true;
@@ -1156,6 +1275,7 @@ in
       "d /run/tailscale 0755 root root -"
       "d ${registry} 0700 root root -"
       "d ${mapsDir} 0750 root nginx -"
+      "d ${logState} 0750 root ${logUser} -"
     ];
 
     services.oauth2-proxy = {
