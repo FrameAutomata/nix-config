@@ -1,6 +1,7 @@
 # A real Millhand board, with Millhand's own packages, and the form filler beside
-# it: that `millhand-forms` and `millhand-check` work, and which addresses and
-# which of the host's sockets a board can reach.
+# it: that `millhand-forms` and `millhand-check` work, which addresses and which
+# of the host's sockets a board can reach, and that a key given to `millhand-log`
+# reads that board's log and nothing else.
 { millhand }:
 
 {
@@ -29,6 +30,8 @@
         timeZone = "UTC";
         # the vhosts need a DNS-01 certificate, which a VM cannot get
         nginx.enable = false;
+        household.members = [ "guest" ];
+        lanPorts.ssh.tcp = config.services.openssh.ports;
         services.millhand = {
           enable = true;
           package = millhand.packages.${pkgs.stdenv.hostPlatform.system}.board;
@@ -37,6 +40,20 @@
         };
       };
       users.groups.nginx = { };
+      # As the server's own: passwords for what is on the home network.
+      services.openssh = {
+        enable = true;
+        openFirewall = false;
+        settings = {
+          PasswordAuthentication = false;
+          KbdInteractiveAuthentication = false;
+        };
+        extraConfig = ''
+          Match Address 127.0.0.1,::1
+            PasswordAuthentication yes
+            KbdInteractiveAuthentication yes
+        '';
+      };
       systemd.services.oauth2-proxy.enable = false;
 
       virtualisation = {
@@ -73,6 +90,7 @@
 
   testScript = ''
     import json
+    import re
 
 
     def settings(text, unit):
@@ -123,6 +141,80 @@
     assert "can't use the form filler yet" in server.succeed("millhand-forms operator on 2>&1; systemctl reset-failed millhand-ui@operator")
     server.succeed(f"mv /tmp/form_runner.py {checkout}/pipeline/")
     assert "can't use" not in server.succeed("millhand-forms operator on 2>&1; millhand-forms operator off")
+
+    # A key for a board's log.
+    server.wait_for_unit("sshd")
+    server.succeed("mkdir -m 700 /root/keys; for k in one two; do ssh-keygen -q -t ed25519 -N \"\" -C pat@laptop -f /root/keys/$k; done")
+    one = server.succeed("cat /root/keys/one.pub").strip()
+    ssh = "ssh -i /root/keys/{} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new {} millhand-log@127.0.0.1 {} 2>&1 </dev/null"
+
+    def read(key="one", options="", asked=""):
+        return server.execute(ssh.format(key, options, asked))
+
+    theirs = "/var/lib/private/millhand/guest/checkout"
+    server.succeed(
+        f"mkdir -p {checkout}/career-ops/output {theirs}/career-ops/output",
+        f"printf 'Globex: no résumé\033[2J\\302\\302\\233\\2332J\\n' > {checkout}/career-ops/output/packets.log",
+        f"echo Initech > {theirs}/career-ops/output/packets.log",
+        "sed 's/8801/8802/' /var/lib/millhand-boards/operator.env > /var/lib/millhand-boards/guest.env",
+    )
+    refused = "Permission denied (publickey)."
+    assert refused in read()[1], "nobody has a key yet"
+    assert "not an ssh-ed25519 public key" in server.fail("millhand-log operator on 'command=\"id\" ssh-ed25519 AAAA' 2>&1")
+    assert "has no board" in server.fail(f"rm /var/lib/millhand-boards/guest.env; millhand-log guest on '{one}' 2>&1")
+    server.succeed("sed 's/8801/8802/' /var/lib/millhand-boards/operator.env > /var/lib/millhand-boards/guest.env")
+    server.succeed(f"millhand-log operator on '{one}'")
+    assert "already reads operator's log" in server.fail(f"millhand-log guest on '{one}' 2>&1")
+    server.succeed("grep -c . /var/lib/millhand-log/keys | grep -qx 1")
+    server.fail("grep -q pat@laptop /var/lib/millhand-log/keys")
+
+    settings("ExecStart=\nExecStart=/run/current-system/sw/bin/true", "millhand-packets@")
+    server.succeed("systemctl start millhand-packets@operator")
+    settings("", "millhand-packets@")
+    status, plain = read()
+    print(plain)
+    assert status == 0 and "Globex: no résumé[2J" in plain and not set("\033\x9b") & set(plain), plain
+    assert re.search(r"^\d{4}-\d\d-\d\dT.* Finished Build", plain, re.M), "when the last build was"
+    assert "ActiveState=" in plain and "Initech" not in plain and "board-password" not in plain
+    # Whatever it is asked for, the answer is the same one.
+    for options, asked in (("", "id"), ("", "guest"), ("", "'operator; id'"), ("-t", "bash"), ("-s", "sftp")):
+        status, said = read(options=options, asked=asked)
+        assert "Globex" in said and "uid=" not in said and "Initech" not in said, said
+    assert "open failed" in read(options="-W 127.0.0.1:9000")[1], "a way into the server's network"
+    assert refused in read("two")[1]
+    # The account itself: no password, no other command as root, none as another board.
+    server.succeed("getent shadow millhand-log | cut -d: -f2 | grep -q '^!'")
+    sudo = "setpriv --reuid=millhand-log --regid=millhand-log --clear-groups /run/wrappers/bin/sudo -n "
+    server.fail(sudo + "id", sudo + "/run/current-system/sw/bin/millhand-list")
+    show = server.succeed("sudo -l -U millhand-log | grep -o '/nix/store/.*millhand-log-show'").strip()
+    assert "log access is off for guest" in server.fail(f"{sudo}{show} guest 2>&1")
+    assert "not a household member" in server.fail(f"{sudo}{show} ../operator 2>&1")
+    # A board whose log leads somewhere else shows nothing that isn't its own.
+    for secret in ("/etc/shadow", "/var/lib/millhand-boards/operator.env", f"{theirs}/career-ops/output/packets.log"):
+        server.succeed(f"ln -sf {secret} {checkout}/career-ops/output/packets.log")
+        status, said = read()
+        assert status != 0 and "cannot open" in said and "root:" not in said, said
+        assert "board-password" not in said and "Initech" not in said, said
+    server.succeed(f"rm {checkout}/career-ops/output/packets.log")
+    assert "No such file" in read()[1]
+    # One key for each board, a new one in place of the last; off, or no board, is no way in.
+    server.succeed("millhand-log operator on $(cat /root/keys/two.pub)")
+    assert refused in read()[1] and "No such file" in read("two")[1]
+    server.succeed("millhand-log guest on $(cat /root/keys/one.pub)")
+    assert "Initech" in read()[1] and "Initech" not in read("two")[1]
+    listed = "millhand-list | awk '$1 == \"operator\" {print $8}'"
+    assert server.succeed(listed).strip() == "on"
+    server.succeed("millhand-log operator off")
+    assert server.succeed(listed).strip() == "off"
+    # Nor over a connection that was open before the key was replaced.
+    held = "-o ControlMaster=auto -o ControlPersist=yes -o ControlPath=/root/keys/held"
+    assert "Initech" in read(options=held)[1]
+    server.succeed("ssh -o ControlPath=/root/keys/held -O check millhand-log@127.0.0.1")
+    server.succeed("millhand-log guest on $(cat /root/keys/two.pub)")
+    server.wait_until_fails("ssh -o ControlPath=/root/keys/held -O check millhand-log@127.0.0.1", timeout=10)
+    assert "Initech" in read("two")[1]
+    server.execute("millhand-detach guest")   # stops at nginx, which isn't here
+    assert refused in read("two")[1]
 
     def probed():
         server.succeed("systemctl start board-probe@operator")

@@ -289,6 +289,21 @@ to their copy, so nobody has to press Push; each time some are waiting costs abo
 failed build pushes to ntfy without saying what it was building; the names stay in
 the board's checkout (`career-ops/output/packets.log`).
 
+To read that log from another computer without the admin's login, give the board a key
+that can do nothing else. On that computer, then on the server:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/millhand-log
+sudo millhand-log <handle> on "<the line in ~/.ssh/millhand-log.pub>"
+```
+
+From then on `ssh -i ~/.ssh/millhand-log millhand-log@<server>` prints when the
+last build was, how it went and that log, whatever else it is asked for: the account has
+no shell, and the log is read under the board's own identity. It names employers and roles, so give
+the key only to somebody (or an AI agent) that person is happy to show them to. A board
+has one key, and a new one replaces it. `sudo millhand-log <handle> off` ends it, as
+does `millhand-detach`; `millhand-list` shows it as LOG.
+
 ### Filling in application forms
 
 Millhand can fill in an employer's own application form for a person to look over on
@@ -376,8 +391,8 @@ URL from a secret, is Millhand's.)
 2. If form filling was on, have them press Push on the board: until then, what it
    sent is marked Applied nowhere else.
 3. `sudo millhand-detach <handle>`: stops the board, unlinks the login, and
-   deletes its registry file (token, internal password, provider keys) and its
-   export record.
+   deletes its registry file (token, internal password, provider keys), its
+   export record and its log key.
 4. Revoke the board's token on GitHub; detach only forgets it here.
 5. Delete the board's data (checkout, tracker, reports, the seeded CV, the record
    of what was sent); the second path is systemd's symlink to the first:
