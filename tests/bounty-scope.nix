@@ -298,8 +298,10 @@ in
         print(front, found)
         assert found == [f"{STATE}/acme/status", DECISIONS, "/etc/passwd", "/run/current-system", *sockets[:3], f"{STATE}/acme/x"], found
 
+        # That probe also called up a reader, with nothing to read. The sync's comes later.
+        machine.wait_until_fails("systemctl list-units --plain --no-legend 'bounty-scope-read@*' | grep -q .", timeout=30)
         reader, pid = pid_of("bounty-scope-read@*")
-        machine.wait_until_succeeds("systemctl show -P TasksCurrent 'bounty-scope-read@*' | grep -qE '^[0-9]{2}'", timeout=30)
+        machine.wait_until_succeeds(f"systemctl show -P TasksCurrent '{reader}' | grep -qE '^[0-9][0-9]'", timeout=30)
         found = reached(f"probe-in {pid}", read=[*files, MANAGED, "/home", "/run/bounty-secrets", "/etc", "/nix/store", "/run/credentials"], unix=sockets,
                         tcp=[443, 9003, 22, 8001], write=["/x", "/nix/store/x", "/tmp/x", "/run/x"],
                         get=["http://127.0.0.1:8001/v1/files", "http://127.0.0.1:8001/v1/messages/../files"])
@@ -494,14 +496,14 @@ in
     with subtest("when Claude or a token fails, testing stops as well"):
         fakes("no-login", policy="A new line.")
         ok, said = sync()
-        assert not ok and "reader-failed" in said, said
+        assert not ok and "reader-failed: Claude refused the token (401)" in said, said
         assert status_file() == ["blocked", "reader-failed"]
         assert_in("could not be read", curl(FOLDER, "www.acme.test"))
         fakes("")
         assert sync()[0]
         machine.succeed(f"echo nonsense > {SECRETS}/hackerone")
         ok, said = sync()
-        assert not ok and "fetch-failed: token: the file does not hold identifier:token" in said, said
+        assert not ok and "fetch-failed: token: the file does not hold username:token" in said, said
         print(machine.succeed("journalctl -o cat -u 'bounty-scope*'"))
 
     with subtest("with requireImport, a hunting folder has to be imported"):
