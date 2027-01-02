@@ -32,7 +32,7 @@ in
   "sre-github-app-key.age".publicKeys = all;
   "sre-traceway-token.age".publicKeys = all;
   # The two tokens of modules/workstation/bounty-scope.nix, each file holding
-  # nothing but the value: a HackerOne API token as `identifier:token`, and
+  # nothing but the value: a HackerOne API token as `username:token`, and
   # what `claude setup-token` prints. To the host key only: the admin key lies
   # in the home folder of the user whom these are kept from. That user can
   # write new ones, and not read them back.

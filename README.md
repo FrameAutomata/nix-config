@@ -1657,8 +1657,8 @@ changes that for folders that hold the template's guards.
 
 ### One-time setup
 
-1. **HackerOne token.** hackerone.com → Settings → API Token → Create. Note the
-   identifier too.
+1. **HackerOne token.** hackerone.com → Settings → API Token → Generate API token. It
+   works together with your HackerOne username. Each new token ends the one before.
 2. **Claude token.** In a terminal of its own, not inside a Claude Code session, which
    would record it: `claude setup-token`. Not the SRE agent's: revoking one should not
    stop the other. It works for a year. The texts of private programs go to Claude with
@@ -1668,7 +1668,7 @@ changes that for folders that hold the template's guards.
 
    ```sh
    cd ~/nix-config/hosts/frame-automata/secrets
-   read -rs T && printf '%s\n' "$T" | agenix -e bounty-hackerone-token.age; unset T   # identifier:token
+   read -rs T && printf '%s\n' "$T" | agenix -e bounty-hackerone-token.age; unset T   # username:token
    read -rs T && printf '%s\n' "$T" | agenix -e bounty-claude-token.age; unset T
    ```
 4. **Switch, then reboot.** Until then your sessions keep the old groups: no access to
@@ -1691,8 +1691,9 @@ has to refuse, and in any other folder it has to stay silent.
 
 - **"testing is stopped"** names its reason. Data older than 24 hours, a failed fetch or
   a text that nobody has read yet all stop testing until the next good `sync-program`.
-- **`reader-failed`**: the reason is in the journal as `api_error_status`. 401 is an old
-  Claude token, 429 a plan with its limits used up.
+- **`fetch-failed: program: status 401`**: HackerOne refuses the username or the token.
+- **`reader-failed`** names its reason. With 401 the Claude token is old or wrong, and
+  with 429 the plan's limit is used up.
 - **`reader-off`**: you, or a ban on AI tools, keep the program's text from Claude. A sync
   does not help; `sudo … program-rules reader <handle> on` does, and then a sync.
 - **A folder that is copied or moved** is blocked. Work in the imported one, or import

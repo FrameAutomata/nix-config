@@ -263,7 +263,7 @@ in
     # `str`, not `path`: a path literal would copy the secret into the store.
     hackeroneTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "File holding a HackerOne API token, as `identifier:token`.";
+      description = "File holding a HackerOne API token, as `username:token`.";
     };
 
     claudeTokenFile = lib.mkOption {

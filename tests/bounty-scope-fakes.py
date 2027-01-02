@@ -141,9 +141,10 @@ class Fake(BaseHTTPRequestHandler):
         if start == ["", "v1", "hackers", "programs"]:
             if "slow" in mode:
                 time.sleep(10)
-            return self.answer(200, {"data": {"id": "9", "attributes": {
+            # Without `data` around it, unlike the lists and HackerOne's documentation.
+            return self.answer(200, {"id": "9", "type": "program", "attributes": {
                 "handle": last, "submission_state": "open", "gateway": False,
-                "open_scope": False, "policy": f"{AI}\n{CSRF}\n{words('policy')}"}}})
+                "open_scope": False, "policy": f"{AI}\n{CSRF}\n{words('policy')}"}})
         if start != ["", "v1", "hackers", "programs", *handle] or last == "bounty_table":
             return self.answer(404, {})
         return self.answer(200, {"data": rows(last, mode), "links": {}})

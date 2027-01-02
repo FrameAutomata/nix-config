@@ -26,11 +26,11 @@
     "bug-bounty-template": {
       "flake": false,
       "locked": {
-        "lastModified": 1798500405,
-        "narHash": "sha256-DmyxeoF9jBMGzqJvQqs+t141ZVG+63Z5zXGgpTYgYDo=",
+        "lastModified": 1798847111,
+        "narHash": "sha256-EuKz73VpXXauox/4Q4W7onA7qqrfXInbsOp9ZR8P9TM=",
         "owner": "FrameAutomata",
         "repo": "bug-bounty-template",
-        "rev": "b5112c698245a08eac8ec125eb0e72171a02f133",
+        "rev": "cf489750cdf9776e25f02066b04334ed77397811",
         "type": "github"
       },
       "original": {
